@@ -2,7 +2,7 @@
 /* Abu's Kitchen (Catering & Events, Goa) — all client-side. Pure logic first (testable in Node), UI below. */
 
 const CATS = ['Rice/Biryani', 'Gravy', 'Starter', 'Dessert', 'Goan Special'];
-const ICATS = ['Produce', 'Meat', 'Grocery', 'Spices', 'Dairy'];
+const ICATS = ['Produce', 'Meat', 'Grocery', 'Spices', 'Dairy', 'Disposables'];
 const UNITS = ['kg', 'g', 'L', 'ml', 'pcs'];
 const ing = (name, cat, qty, unit, note = '') => ({ name, cat, qty, unit, note });
 
@@ -119,7 +119,66 @@ function totalsLine(parts) {
   return [sum('plates') && `${sum('plates')} plates`, sum('kg') && `${sum('kg')} kg`].filter(Boolean).join(' + ') || '0';
 }
 
-if (typeof module !== 'undefined') module.exports = { toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, SAMPLE };
+const CAT_LABEL = { Meat: 'Meat & Seafood', Spices: 'Spices & Masala' };
+
+// Staff & logistics from the guest count (banquet ratios: 1 waiter per 32 guests, etc.).
+// shortcut: ratios are fixed here, move them to Settings if different events need different ratios.
+function staffPlan(guests, dishCount) {
+  const g = Math.max(0, Math.round(+guests || 0)); if (!g) return null;
+  const up = (per, min) => Math.max(min, Math.ceil(g / per));
+  return {
+    staff: [['Head cook', 1], ['Waiters', up(32, 6)], ['Frymen', up(250, 1)], ['Kitchen helpers', up(150, 2)], ['Washing (akkas)', up(200, 2)]],
+    logistics: [['Tempo trips', up(350, 1)], ['Chafing dishes', dishCount + 2]],
+    supplies: [['Plate & cup sets', Math.ceil(g * 1.15)], ['Drinking water', `${Math.ceil(g * 1.5)} L`]],
+  };
+}
+// WhatsApp number for wa.me: digits only, Indian 10-digit numbers get 91. '' means "pick the contact in WhatsApp".
+function waPhone(p) {
+  let d = String(p || '').replace(/\D/g, '').replace(/^0+/, '');
+  if (d.length === 10) d = '91' + d;
+  return d.length >= 11 && d.length <= 15 ? d : '';
+}
+function fmtDate(d) {
+  const t = d ? new Date(d + 'T00:00') : null;
+  return t && !isNaN(t) ? t.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : (d || '-');
+}
+// One WhatsApp message per vendor (categories sharing a number are merged) + a duty roster for the staff lead.
+function dispatchList(order, dishes, vendors = {}, biz = "Abu's Kitchen") {
+  const { parts, total } = compute(order, dishes);
+  const g = Math.round(+order.guests || 0), plan = staffPlan(g, parts.length), forG = g ? ` (${g} guests)` : '';
+  const head = title => [`*${title} - ${String(biz || "Abu's Kitchen").toUpperCase()}*`, `📅 *Date:* ${fmtDate(order.date)}`];
+  const cats = [...new Set(total.map(l => l.cat))];
+  if (plan && !cats.includes('Disposables')) cats.push('Disposables');
+  const groups = new Map();
+  for (const c of cats) {
+    const phone = waPhone(vendors[c]), k = phone || c;
+    if (!groups.has(k)) groups.set(k, { phone, cats: [] });
+    groups.get(k).cats.push(c);
+  }
+  const out = [...groups.values()].map(gr => {
+    const lines = [...head('ORDER'), `📍 *Deliver to:* ${order.deliverTo || order.venue || '-'}`];
+    if (order.deliverBy) lines.push(`⏰ *Deliver by:* ${order.deliverBy} sharp`);
+    let count = 0;
+    for (const c of gr.cats) {
+      const items = total.filter(l => l.cat === c).map(l => `• ${l.name}: ${fmt(l.q, l.b)}`);
+      if (c === 'Disposables' && plan) plan.supplies.forEach(([k, v]) => items.push(`• ${k}: ${v}`));
+      count += items.length;
+      lines.push('', `*${(CAT_LABEL[c] || c).toUpperCase()}${forG}:*`, ...items);
+    }
+    lines.push('', '_Please reply "ACCEPTED" to confirm._');
+    return { key: gr.cats.map(c => CAT_LABEL[c] || c).join(' + '), phone: gr.phone, count, text: lines.join('\n') };
+  });
+  if (plan) {
+    const lines = [...head('DUTY ROSTER'), `📍 *Venue:* ${order.venue || '-'}`];
+    if (order.reportAt) lines.push(`⏰ *Reporting:* ${order.reportAt} sharp`);
+    if (order.dress) lines.push(`👔 *Dress code:* ${order.dress}`);
+    lines.push('', `*CREW${forG}:*`, ...plan.staff.map(([k, n]) => `• ${k}: ${n}`), '', '_Please confirm the attendance list._');
+    out.push({ key: 'Staff lead', phone: waPhone(vendors.Staff), count: plan.staff.length, text: lines.join('\n') });
+  }
+  return out;
+}
+
+if (typeof module !== 'undefined') module.exports = { toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, SAMPLE };
 
 /* ---------------- UI ---------------- */
 const KEY = 'caterprep.v1';
@@ -129,11 +188,16 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const opts = (list, sel) => list.map(v => `<option${v === sel ? ' selected' : ''}>${esc(v)}</option>`).join('');
 const dishById = id => S.dishes.find(d => d.id === id);
-const blankOrder = () => ({ id: uid(), event: '', date: new Date().toISOString().slice(0, 10), venue: '', time: '', items: [] });
+const blankOrder = () => ({ id: uid(), event: '', date: new Date().toISOString().slice(0, 10), venue: '', time: '', items: [],
+  guests: '', deliverBy: '', deliverTo: '', reportAt: '', dress: '', sent: {} });
+// Order text fields bound to inputs (older saved orders simply lack the newer ones).
+const FIELDS = [['#oEvent', 'event'], ['#oDate', 'date'], ['#oVenue', 'venue'], ['#oTime', 'time'], ['#oDeliverBy', 'deliverBy'], ['#oDeliverTo', 'deliverTo'], ['#oReport', 'reportAt'], ['#oDress', 'dress']];
+const VENDOR_FIELDS = [['Produce', 'Vegetables & produce'], ['Meat', 'Meat & seafood'], ['Grocery', 'Grocery / kirana'], ['Spices', 'Spices & masala'], ['Dairy', 'Dairy'], ['Disposables', 'Disposables'], ['Staff', 'Staff lead (duty roster)']];
 
 function load() {
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch { S = null; }
   if (!S || !Array.isArray(S.dishes)) S = { biz: "Abu's Kitchen", dishes: structuredClone(SAMPLE), orders: [], cur: blankOrder() };
+  S.vendors ||= {};
 }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
@@ -142,7 +206,8 @@ function save() {
 
 function renderOrder() {
   const o = S.cur;
-  $('#oEvent').value = o.event; $('#oDate').value = o.date; $('#oVenue').value = o.venue; $('#oTime').value = o.time;
+  FIELDS.forEach(([sel, k]) => { $(sel).value = o[k] || ''; });
+  $('#oGuests').value = o.guests || '';
   $('#dishPick').innerHTML = S.dishes.map(d => `<option value="${esc(d.id)}">${esc(d.name)} (per ${d.baseQty} ${d.unit})</option>`).join('');
   $('#items').innerHTML = o.items.map((it, i) => {
     const d = dishById(it.dishId);
@@ -168,11 +233,24 @@ function renderOrder() {
   renderResults();
 }
 
-const CAT_LABEL = { Meat: 'Meat & Seafood', Spices: 'Spices & Masala' };
 const catCls = c => `b${Math.max(0, CATS.indexOf(c))}`;
 const dot = c => `<span class="dot ${catCls(c)}" aria-hidden="true"></span>`;
 const badge = c => `<span class="badge ${catCls(c)}"><span class="dot" aria-hidden="true"></span>${esc(c)}</span>`;
+function renderOps() {
+  const n = compute(S.cur, S.dishes).parts.length, plan = staffPlan(S.cur.guests, n);
+  $('#staffPill').textContent = plan ? `${plan.staff.reduce((s, [, c]) => s + c, 0)} staff · ${S.cur.guests} guests` : 'Set guests';
+  const grp = (title, rows) => `<div class="res-group"><p class="cat">${title}</p><ul class="lines">${rows.map(([k, v]) => `<li><div class="ln"><span>${esc(k)}</span><i></i><b>${esc(v)}</b></div></li>`).join('')}</ul></div>`;
+  $('#staffBody').innerHTML = plan
+    ? `<div class="ops">${grp('Crew', plan.staff)}${grp('Logistics', plan.logistics)}${grp('Supplies', plan.supplies)}</div>`
+    : '<div class="empty"><b>How many guests?</b>Enter the guest count in Event Details to see waiters, cooks, helpers and supplies.</div>';
+  const sent = S.cur.sent || {};
+  $('#dispatch').innerHTML = dispatchList(S.cur, S.dishes, S.vendors, S.biz).map(m => `<div class="vrow"><div><b>${esc(m.key)}</b>
+    <small>${m.count} ${m.key === 'Staff lead' ? 'role' : 'item'}${m.count === 1 ? '' : 's'} · ${m.phone ? '+' + m.phone : 'no number saved'}${sent[m.key] ? ` · <span class="sent">✓ Sent ${esc(sent[m.key])}</span>` : ''}</small></div>
+    <button class="btn-cta sm" data-key="${esc(m.key)}">${sent[m.key] ? 'Resend' : 'Send'}</button></div>`).join('')
+    || '<div class="empty"><b>Nothing to send yet</b>Add dishes, or enter the guest count for the staff roster.</div>';
+}
 function renderResults() {
+  renderOps();
   const { parts, total } = compute(S.cur, S.dishes);
   const plates = parts.filter(p => p.dish.unit === 'plates').reduce((s, p) => s + p.qty, 0);
   const kg = parts.filter(p => p.dish.unit === 'kg').reduce((s, p) => s + p.qty, 0);
@@ -215,7 +293,11 @@ function renderOrders() {
     || '<div class="empty"><b>No saved orders yet</b>Use “Save Order” on the Order tab.</div>';
 }
 
-function renderAll() { renderOrder(); renderDishes(); renderOrders(); $('#biz').value = S.biz; }
+function renderAll() {
+  renderOrder(); renderDishes(); renderOrders(); $('#biz').value = S.biz;
+  $('#vendorFields').innerHTML = VENDOR_FIELDS.map(([k, label]) =>
+    `<label>${label}<input type="tel" inputmode="tel" data-v="${k}" value="${esc(S.vendors[k])}" placeholder="WhatsApp number"></label>`).join('');
+}
 
 /* ---- dish editor ---- */
 function openDish(d) {
@@ -262,7 +344,7 @@ function buildPdf() {
   doc.setFont('times', 'italic'); doc.setFontSize(15); doc.setTextColor(...INK);
   doc.text(o.event || 'Event', W / 2, 40, { align: 'center' });
   rule(45, 0.2);
-  const info = [['DATE', o.date || '-'], ['TIME', o.time || '-'], ['VENUE', o.venue || '-'], ['DISHES', String(parts.length)], ['TOTAL', totalsLine(parts)]];
+  const info = [['DATE', o.date || '-'], ['TIME', o.time || '-'], ['VENUE', o.venue || '-'], ['GUESTS', String(o.guests || '-')], ['DISHES', String(parts.length)], ['TOTAL', totalsLine(parts)]];
   const cw = (W - 28) / info.length;
   info.forEach(([k, v], i) => {
     const x = 14 + cw * i + cw / 2;
@@ -297,7 +379,7 @@ function buildPdf() {
 }
 function summary() {
   const o = S.cur, { parts, total } = compute(o, S.dishes);
-  const lines = [`*Kitchen Prep: ${o.event || 'Event'}*`, `📅 ${o.date || '-'}  ⏰ ${o.time || '-'}  📍 ${o.venue || '-'}`, '', '*Dishes*'];
+  const lines = [`*Kitchen Prep: ${o.event || 'Event'}*`, `📅 ${o.date || '-'}  ⏰ ${o.time || '-'}  📍 ${o.venue || '-'}${o.guests ? `  👥 ${o.guests} guests` : ''}`, '', '*Dishes*'];
   parts.forEach(p => lines.push(`• ${p.dish.name} – ${p.qty} ${p.dish.unit}`));
   lines.push('', `*Market List* (${totalsLine(parts)})`);
   [...new Set(total.map(l => l.cat))].forEach(c => {
@@ -321,7 +403,7 @@ async function sendWhatsApp() {
 
 /* ---- backup ---- */
 function exportBackup() {
-  const blob = new Blob([JSON.stringify({ app: 'caterprep-goa', version: 1, biz: S.biz, dishes: S.dishes, orders: S.orders }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ app: 'caterprep-goa', version: 1, biz: S.biz, vendors: S.vendors, dishes: S.dishes, orders: S.orders }, null, 2)], { type: 'application/json' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `abus-kitchen-backup-${new Date().toISOString().slice(0, 10)}.json` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -338,6 +420,7 @@ async function importBackup(file) {
   const merge = (into, list) => list.forEach(x => { const i = into.findIndex(y => y.id === x.id); i >= 0 ? (into[i] = x) : into.push(x); });
   merge(S.dishes, dishes); merge(S.orders, orders);
   if (data.biz) S.biz = String(data.biz);
+  if (data.vendors && typeof data.vendors === 'object') for (const [k] of VENDOR_FIELDS) if (typeof data.vendors[k] === 'string') S.vendors[k] = data.vendors[k];
   save(); renderAll(); alert('Backup imported.');
 }
 
@@ -354,12 +437,32 @@ function initUI() {
     document.querySelectorAll('.seg button').forEach(x => x.classList.toggle('active', x === b));
     view = b.dataset.view; b.parentElement.classList.toggle('total', view === 'total'); renderResults();
   });
-  [['#oEvent', 'event'], ['#oDate', 'date'], ['#oVenue', 'venue'], ['#oTime', 'time']].forEach(([sel, k]) =>
-    $(sel).addEventListener('input', e => { S.cur[k] = e.target.value; save(); }));
+  FIELDS.forEach(([sel, k]) => $(sel).addEventListener('input', e => { S.cur[k] = e.target.value; save(); }));
+  // Guest count drives every plate-based dish that still follows it (manual per-dish changes are kept).
+  $('#oGuests').addEventListener('input', e => {
+    const n = Math.max(0, Math.round(+e.target.value || 0)), o = S.cur;
+    o.guests = n || '';
+    if (n) {
+      o.items.forEach(it => { const d = dishById(it.dishId); if (d?.unit === 'plates' && (!o.lastGuests || +it.qty === o.lastGuests)) it.qty = n; });
+      o.lastGuests = n;
+    }
+    save(); renderOrder();
+  });
+  $('#dispatch').addEventListener('click', e => {
+    const b = e.target.closest('button[data-key]'); if (!b) return;
+    const m = dispatchList(S.cur, S.dishes, S.vendors, S.biz).find(x => x.key === b.dataset.key); if (!m) return;
+    const sent = (S.cur.sent ||= {});
+    if (sent[m.key] && !confirm(`${m.key} was already sent at ${sent[m.key]}. Send again?`)) return;
+    const url = `https://wa.me/${m.phone}?text=` + encodeURIComponent(m.text);
+    if (!window.open(url, '_blank')) location.href = url;
+    sent[m.key] = new Date().toTimeString().slice(0, 5); save(); renderOps();
+  });
+  $('#vendorFields').addEventListener('input', e => { const k = e.target.dataset.v; if (k) { S.vendors[k] = e.target.value.trim(); save(); renderOps(); } });
+  document.addEventListener('click', e => { const a = e.target.closest('[data-goto]'); if (a) { e.preventDefault(); document.querySelector(`[data-tab=${a.dataset.goto}]`).click(); } });
 
   $('#addDish').onclick = () => {
     const d = dishById($('#dishPick').value);
-    if (d && !S.cur.items.some(it => it.dishId === d.id)) { S.cur.items.push({ dishId: d.id, qty: d.baseQty }); save(); renderOrder(); }
+    if (d && !S.cur.items.some(it => it.dishId === d.id)) { S.cur.items.push({ dishId: d.id, qty: d.unit === 'plates' && +S.cur.guests || d.baseQty }); save(); renderOrder(); }
   };
   $('#items').addEventListener('input', e => {
     S.cur.items[+e.target.closest('.item').dataset.i].qty = Math.max(0, +e.target.value || 0); save(); renderResults();

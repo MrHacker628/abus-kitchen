@@ -5,6 +5,13 @@ A static, installable web app (PWA). There's no server: all recipes and orders a
 
 Live: **https://mrhacker628.github.io/abus-kitchen/**
 
+## What it does
+- **Recipes** scaled to plates or kg, with every ingredient merged into one market list.
+- **Guest count** sets all plate-based dishes at once (dishes changed by hand keep their number).
+- **Staff & logistics** from the guest count: head cook, waiters (1 per 32), frymen (1 per 250), helpers (1 per 150), washing staff (1 per 200), tempo trips, chafing dishes, plate & cup sets (+15%), drinking water.
+- **Kitchen PDF** and WhatsApp share.
+- **Per-vendor WhatsApp:** each vendor gets only their own list, and the staff lead gets the duty roster. Save numbers in Settings; categories with the same number go as one message. "Sent" times are shown so nobody gets it twice.
+
 ## The logo
 A gold cooking pot marked with an "A" and a chef's hat, steam rising into a Goan coconut palm, with crossed spoons and a ladle.
 
@@ -28,7 +35,7 @@ Then open http://localhost:8765.
 
 ## Publish an update (GitHub Pages)
 1. Change the files.
-2. In `sw.js`, bump the version: `abus-kitchen-v14` → `abus-kitchen-v15`.
+2. In `sw.js`, bump the version: `abus-kitchen-v15` → `abus-kitchen-v16`.
 3. Commit and push:
    ```
    git add -A

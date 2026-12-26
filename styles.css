@@ -99,6 +99,19 @@ main { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; over
 .grid { display: grid; gap: .85rem 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .span2 { grid-column: span 2; }
 .grid.dense { gap: .7rem .85rem; }
+.full { grid-column: 1 / -1; }
+.mt { margin-top: .9rem; }
+.small { font-size: .82rem; margin: .25rem 0 0; }
+.small a { color: var(--gold-ink); font-weight: 700; }
+.ops { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .9rem 1.4rem; margin-top: .6rem; }
+.ops .res-group { margin-bottom: 0; }
+#dispatch { margin-top: .6rem; }
+.vrow { display: flex; align-items: center; gap: .75rem; padding: .65rem 0; border-bottom: 1px solid var(--hair); }
+.vrow > div { flex: 1; min-width: 0; }
+.vrow b { display: block; overflow-wrap: anywhere; }
+.vrow small { color: var(--muted); font-size: .78rem; }
+.vrow .sent { color: #2E7D32; font-weight: 700; }
+.vrow button { flex: none; }
 label { display: flex; flex-direction: column; gap: .3rem; font-size: .66rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink2); min-width: 0; }
 input, select {
   font: 500 .95rem var(--sans); letter-spacing: normal; text-transform: none; color: var(--ink);

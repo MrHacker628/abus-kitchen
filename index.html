@@ -32,7 +32,7 @@
     <button data-tab="order" class="active">Order</button>
     <button data-tab="dishes">Dishes</button>
     <button data-tab="saved">Saved</button>
-    <button data-tab="settings">Backup</button>
+    <button data-tab="settings">Settings</button>
   </nav>
   <button id="installBtn" class="btn-install" aria-label="Install App" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"/></svg> <span class="hide-sm">Install App</span>
@@ -67,9 +67,10 @@
         </div>
         <div class="grid dense">
           <label>Client / Event<input id="oEvent" placeholder="Fernandes Wedding"></label>
+          <label>Guests<input id="oGuests" type="number" min="0" step="1" inputmode="numeric" placeholder="600"></label>
           <label>Date<input id="oDate" type="date"></label>
           <label>Prep time<input id="oTime" type="time"></label>
-          <label>Venue<input id="oVenue" list="venues" placeholder="Margao"></label>
+          <label class="full">Venue<input id="oVenue" list="venues" placeholder="Margao"></label>
         </div>
         <datalist id="venues"><option>Margao</option><option>Panaji</option><option>Ponda</option><option>Mapusa</option><option>Vasco da Gama</option><option>Calangute</option></datalist>
       </div>
@@ -89,6 +90,25 @@
           <button data-view="total">Combined Market List</button>
         </div>
         <div id="results"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Staff &amp; Logistics</h2><span id="staffPill" class="pill">Set guests</span></div>
+        <div id="staffBody"></div>
+        <div class="grid dense mt">
+          <label>Staff reporting<input id="oReport" type="time"></label>
+          <label>Dress code<input id="oDress" placeholder="Black trousers, white shirt"></label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Send to Vendors &amp; Staff</h2></div>
+        <p class="muted small">Each vendor gets only their own list on WhatsApp. Save their numbers in <a href="#" data-goto="settings">Settings</a>.</p>
+        <div class="grid dense mt">
+          <label>Deliver by<input id="oDeliverBy" type="time"></label>
+          <label>Deliver to<input id="oDeliverTo" placeholder="Same as venue"></label>
+        </div>
+        <div id="dispatch"></div>
       </div>
     </div>
 
@@ -111,10 +131,15 @@
 
   <!-- SETTINGS / BACKUP -->
   <section id="tab-settings" class="tab">
-    <div class="page-head"><div><p class="eyebrow">House Settings</p><h1>Brand &amp; Backup</h1></div></div>
+    <div class="page-head"><div><p class="eyebrow">House Settings</p><h1>Settings &amp; Backup</h1></div></div>
     <div class="card">
       <h2>Your House</h2>
       <label>Business name (printed on the kitchen PDF)<input id="biz"></label>
+    </div>
+    <div class="card">
+      <h2>Vendor WhatsApp Numbers</h2>
+      <p class="muted">Each vendor receives only their own list. Use the same number for two categories to send them as one message (for example one kirana shop for Grocery and Spices).</p>
+      <div id="vendorFields" class="grid dense mt"></div>
     </div>
     <div class="card">
       <h2>Backup &amp; Transfer</h2>
