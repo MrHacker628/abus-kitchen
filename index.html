@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Abu's Kitchen</title>
+<meta name="description" content="Abu's Kitchen, Goa: scale catering recipes and send kitchen prep sheets on WhatsApp.">
+<meta name="theme-color" content="#171412">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/favicon-64.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Abu's Kitchen">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- crossorigin so the service worker can cache the fonts for offline use -->
+<link rel="stylesheet" crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+<script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+
+<header class="top">
+  <a class="brand" href="#" aria-label="Abu's Kitchen">
+    <img class="crest" src="icons/monogram-128.png" alt="" width="40" height="40">
+    <span class="brand-text"><b>Abu&rsquo;s Kitchen</b><small>CATERING &amp; EVENTS · GOA</small></span>
+  </a>
+  <nav class="tabs" aria-label="Sections">
+    <button data-tab="order" class="active">Order</button>
+    <button data-tab="dishes">Dishes</button>
+    <button data-tab="saved">Saved</button>
+    <button data-tab="settings">Backup</button>
+  </nav>
+  <button id="installBtn" class="btn-install" aria-label="Install App" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"/></svg> <span class="hide-sm">Install App</span>
+  </button>
+</header>
+<p id="iosHint" class="hint" hidden>To install on iPhone, tap <b>Share</b> then <b>“Add to Home Screen”</b>.</p>
+
+<main>
+  <!-- ORDER -->
+  <section id="tab-order" class="tab active">
+    <details class="hero" id="hero">
+      <summary><span class="eyebrow">Abu&rsquo;s Kitchen · Catering &amp; Events</span><h1>Precision Prep for <em>Goa’s Finest</em> Kitchens</h1></summary>
+      <p class="lede">Scale every recipe to the plate, merge the market list, and send the kitchen a polished prep sheet in one touch.</p>
+    </details>
+
+    <div class="kpis">
+      <div class="kpi"><span>Plates</span><b id="kPlates">0</b><small id="kKg">+ 0 kg by weight</small></div>
+      <div class="kpi"><span>Dishes</span><b id="kDishes">0</b><small>on this menu</small></div>
+      <div class="kpi"><span>Ingredients</span><b id="kIngs">0</b><small>after merging</small></div>
+      <div class="kpi"><span>Market List</span><b id="kReady">—</b><small id="kReadySub">add a dish to begin</small></div>
+    </div>
+
+    <div class="col">
+      <div class="card card-dense">
+        <div class="card-head"><h2>Event Details</h2>
+          <div class="mini-actions">
+            <button id="saveOrder" class="btn-ghost sm" title="Save this order">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5zM8 3v5h8V3M8 21v-7h8v7"/></svg>Save</button>
+            <button id="newOrder" class="btn-ghost sm" title="Start a new order">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New</button>
+          </div>
+        </div>
+        <div class="grid dense">
+          <label>Client / Event<input id="oEvent" placeholder="Fernandes Wedding"></label>
+          <label>Date<input id="oDate" type="date"></label>
+          <label>Prep time<input id="oTime" type="time"></label>
+          <label>Venue<input id="oVenue" list="venues" placeholder="Margao"></label>
+        </div>
+        <datalist id="venues"><option>Margao</option><option>Panaji</option><option>Ponda</option><option>Mapusa</option><option>Vasco da Gama</option><option>Calangute</option></datalist>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>The Menu</h2><span id="menuPill" class="pill">No dishes yet</span></div>
+        <div class="picker"><select id="dishPick" aria-label="Dish"></select><button id="addDish" class="btn-primary">+ Add Dish</button></div>
+        <div id="items"></div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card">
+        <div class="seg" role="tablist">
+          <span class="seg-glider" aria-hidden="true"></span>
+          <button data-view="dish" class="active">Dish-wise</button>
+          <button data-view="total">Combined Market List</button>
+        </div>
+        <div id="results"></div>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- DISHES -->
+  <section id="tab-dishes" class="tab">
+    <div class="page-head">
+      <div><p class="eyebrow">The Recipe Vault</p><h1>Dish &amp; Recipe Master</h1></div>
+      <button id="newDish" class="btn-primary">+ Add New Dish</button>
+    </div>
+    <div id="dishList" class="cards"></div>
+  </section>
+
+  <!-- SAVED -->
+  <section id="tab-saved" class="tab">
+    <div class="page-head"><div><p class="eyebrow">Your Events</p><h1>Saved Orders</h1></div></div>
+    <div id="orderList" class="cards"></div>
+  </section>
+
+  <!-- SETTINGS / BACKUP -->
+  <section id="tab-settings" class="tab">
+    <div class="page-head"><div><p class="eyebrow">House Settings</p><h1>Brand &amp; Backup</h1></div></div>
+    <div class="card">
+      <h2>Your House</h2>
+      <label>Business name (printed on the kitchen PDF)<input id="biz"></label>
+    </div>
+    <div class="card">
+      <h2>Backup &amp; Transfer</h2>
+      <p class="muted">Move recipes and orders between phone and laptop. Import merges with what you already have.</p>
+      <div class="row-actions">
+        <button id="exportBtn" class="btn-primary">Export Backup (JSON)</button>
+        <label class="btn-outline">Import Backup (JSON)<input id="importFile" type="file" accept="application/json,.json" hidden></label>
+      </div>
+    </div>
+  </section>
+</main>
+
+  <footer class="actionbar" id="actionbar">
+    <button id="pdfBtn" class="btn-outline">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"/></svg> <span>Download <span class="hide-sm">Kitchen </span>PDF</span>
+    </button>
+    <button id="waBtn" class="btn-cta">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3.5A11 11 0 0 0 3.2 17.3L2 22l4.8-1.2A11 11 0 0 0 20.5 3.5zM12 20a8 8 0 0 1-4.1-1.1l-.3-.2-2.8.7.7-2.7-.2-.3A8 8 0 1 1 12 20zm4.4-6c-.2-.1-1.4-.7-1.6-.8s-.4-.1-.5.1l-.7.9c-.1.2-.3.2-.5.1a6.6 6.6 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.7-1.7c-.2-.4-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 4.9 4.9 0 0 0 1 2.6 11.2 11.2 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6a2.6 2.6 0 0 0 1.7-1.2 2.1 2.1 0 0 0 .2-1.2c-.1-.1-.3-.2-.5-.3z" fill="currentColor" stroke="none"/></svg>
+      <span>Send <span class="hide-sm">to Kitchen </span>on WhatsApp</span>
+    </button>
+  </footer>
+
+<dialog id="dishDlg">
+  <form id="dishForm">
+    <p class="eyebrow">Recipe</p>
+    <h2 id="dlgTitle">Dish</h2>
+    <div class="grid">
+      <label class="span2">Dish name<input id="dName" required></label>
+      <label>Category<select id="dCat"></select></label>
+      <label>Base unit<select id="dUnit"><option value="plates">Plates</option><option value="kg">kg</option></select></label>
+      <label>Base quantity<input id="dBase" type="number" min="0.01" step="any" required></label>
+    </div>
+    <h3>Ingredients <small class="muted">for the base quantity</small></h3>
+    <div class="inghead"><span>Ingredient</span><span>Category</span><span>Qty</span><span>Unit</span><span>Prep note</span><span></span></div>
+    <div id="ingRows"></div>
+    <button type="button" id="addIng" class="btn-ghost">+ Add ingredient</button>
+    <div class="row-actions">
+      <button type="submit" class="btn-primary">Save Dish</button>
+      <button type="button" id="cancelDish" class="btn-outline">Cancel</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>
