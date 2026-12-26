@@ -6,7 +6,7 @@ A static, installable web app (PWA). There's no server: all recipes and orders a
 Live: **https://mrhacker628.github.io/abus-kitchen/**
 
 ## The logo
-A steaming cooking pot marked with an "A", under a Goan coconut palm, framed by curry leaves, pepper, cardamom, cinnamon and star anise.
+A gold cooking pot marked with an "A" and a chef's hat, steam rising into a Goan coconut palm, with crossed spoons and a ladle.
 
 ![Abu's Kitchen](icons/icon-512.png)
 
@@ -16,7 +16,7 @@ styles.css      styles
 app.js          logic + UI (sample recipes at the top)
 manifest.json   app name/icons for "Install"
 sw.js           offline cache (bump CACHE on every deploy)
-icons/          icon-512/192/180 (full logo), icon-maskable-512, monogram-128 + favicon-64 (pot close-up)
+icons/          icon-512/192/180 (full logo), icon-maskable-512, monogram-128 (header), favicon-64
 test.js         node test.js  -> checks scaling & merging
 ```
 
@@ -28,7 +28,7 @@ Then open http://localhost:8765.
 
 ## Publish an update (GitHub Pages)
 1. Change the files.
-2. In `sw.js`, bump the version: `abus-kitchen-v13` → `abus-kitchen-v14`.
+2. In `sw.js`, bump the version: `abus-kitchen-v14` → `abus-kitchen-v15`.
 3. Commit and push:
    ```
    git add -A
