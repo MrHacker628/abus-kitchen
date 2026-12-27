@@ -157,5 +157,15 @@ assert.equal(payPlan({ guests: 600 }).total, 0);
   const hand = moneyReport({ ...o, staffCost: '20000' }, SAMPLE, {}, pay);
   assert.equal(hand.c.cost, r.c.cost - 12500 + 20000, 'hand-entered wages win');
   assert.equal(moneyReport({ ...o, rate: '' }, SAMPLE, {}, pay).bill, r.c.quote, 'no rate: the bill is the quote');
+  // Disposables are bought too: plate sets (guests x 1.15) are priced and counted in the cost
+  const ps = r.c.lines.find(l => l.name === 'Plate & cup sets');
+  assert.deepEqual([ps && ps.q, r.plateSets], [690, 690]);
+  const priced = moneyReport(o, SAMPLE, { 'plate & cup sets|pcs': 10 }, pay);
+  assert.equal(priced.c.cost, r.c.cost + 6900);
+  // Money per vendor: every priced line lands with exactly one vendor
+  const vp = moneyReport(o, SAMPLE, { 'plate & cup sets|pcs': 10 }, pay, [{ cat: ICATS[5], name: 'Disp Co', phone: '9800000001' }]).vendorPay;
+  assert.equal(vp.reduce((s, m) => s + m.amount, 0), priced.c.food);
+  // More plates served than booked: the extra are billed
+  assert.deepEqual([payPlan({ guests: 500, rate: 450, served: 560 }).total, payPlan({ guests: 500, rate: 450, served: 480 }).total], [252000, 225000]);
 }
 console.log('all tests passed');

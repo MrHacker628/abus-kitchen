@@ -319,19 +319,21 @@ function packageItems(pkg, guests, dishes) {
 // Client bill: agreed rate x guests, paid in 70% / 20% / 10% (booking, day before, after the event).
 const PAY_STEPS = [['Advance at booking', 0.7], ['Day before / event day', 0.2], ['After the event', 0.1]];
 function payPlan(order) {
-  const total = Math.max(0, +order.rate || 0) * Math.max(0, Math.round(+order.guests || 0));
+  // Booked guests are the minimum; if more plates were served, those are billed too.
+  const plates = Math.max(0, Math.round(+order.guests || 0), Math.round(+order.served || 0));
+  const total = Math.max(0, +order.rate || 0) * plates;
   const paid = (order.payments || []).reduce((s, p) => s + Math.max(0, +p.amt || 0), 0);
   let upto = 0;
   const sched = PAY_STEPS.map(([label, f]) => {
     upto += f; const due = Math.round(total * f), left = Math.min(due, Math.max(0, Math.round(total * upto) - paid));
     return { label, due, left, done: total > 0 && !left };
   });
-  return { total, paid, balance: Math.max(0, total - paid), sched, next: sched.find(s => !s.done) || null };
+  return { total, plates, paid, balance: Math.max(0, total - paid), sched, next: sched.find(s => !s.done) || null };
 }
 // Everything money for one event: ingredients, staff by role, tempo trips, other costs, utensil losses, bill and profit.
 // pay = saved ₹ per person for each crew role, plus ₹ per tempo trip. Hand-entered staff wages win over the role rates.
 const TRIP = 'Tempo trips';
-function moneyReport(order, dishes, prices = {}, pay = {}) {
+function moneyReport(order, dishes, prices = {}, pay = {}, vendors = []) {
   const { parts, total, equip } = compute(order, dishes), qs = quoteState(order);
   const plan = staffPlan(order.guests, parts.length);
   const staffRows = (plan ? crewCounts(plan, order.adjust) : []).filter(([, n]) => n > 0)
@@ -341,9 +343,14 @@ function moneyReport(order, dishes, prices = {}, pay = {}) {
   const trips = plan ? plan.logistics.find(([k]) => k === TRIP)[1] : 0, tripRate = Math.max(0, +pay[TRIP] || 0), transport = trips * tripRate;
   const rc = reconcile(equip, order.recon), other = Math.max(0, +order.otherCost || 0);
   const plates = +order.guests || Math.max(0, ...parts.filter(p => p.dish.unit === 'plates').map(p => p.qty));
-  const c = costing(total, prices, { staff: handStaff ?? staffAuto, other: other + transport + rc.loss, profit: order.profit ?? 30, plates, quoted: qs.rates, foodOverride: order.foodOverride });
+  const g = Math.round(+order.guests || 0), disp = equip.filter(e => e.category === 'disposable').map(e => ({ name: e.itemName, cat: DISP, q: e.total, b: 'pcs' }));
+  const buy = consolidate([...total, ...disp, ...(plan ? supplies(g).map(([name, q, b]) => ({ name, cat: DISP, q, b })) : [])]);
+  const c = costing(buy, prices, { staff: handStaff ?? staffAuto, other: other + transport + rc.loss, profit: order.profit ?? 30, plates, quoted: qs.rates, foodOverride: order.foodOverride });
   const pp = payPlan(order), bill = pp.total || c.quote, profit = bill - c.cost;
-  return { parts, c, plates, staffRows, staffAuto, staff: handStaff ?? staffAuto, staffByHand: handStaff != null, trips, tripRate, transport, other, rc, equip, pp,
+  const vendorPay = dispatchList(order, dishes, vendors).filter(m => m.key !== STAFF_LEAD)
+    .map(m => ({ ...m, by: order.quotes?.[m.key]?.by || '', amount: c.lines.filter(l => m.cats.includes(l.cat)).reduce((s, l) => s + l.amount, 0) }));
+  const plateSets = plan ? supplies(g)[0][1] : 0;
+  return { parts, c, plates, vendorPay, plateSets, staffRows, staffAuto, staff: handStaff ?? staffAuto, staffByHand: handStaff != null, trips, tripRate, transport, other, rc, equip, pp,
     bill, billFromRate: pp.total > 0, profit, margin: bill ? profit / bill * 100 : 0 };
 }
 
@@ -535,7 +542,7 @@ function renderCost(rows = true) {
   $('#priceMissing').textContent = c.overridden ? '· overridden' : c.missing ? `· ${c.missing} without price` : total.length ? '· all priced' : '';
   const stat = (k, v, sub = '') => `<div><small>${k}</small><b>${v}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
   $('#costSum').innerHTML = !parts.length ? '<div class="empty"><b>No menu yet</b>Add dishes to see what the event costs you.</div>'
-    : `<div class="cost-sum">${stat('Ingredients', rupees(c.food), c.overridden ? 'entered by hand' : c.missing ? `${c.missing} item${c.missing === 1 ? '' : 's'} not priced` : 'all priced')}
+    : `<div class="cost-sum">${stat('Ingredients & disposables', rupees(c.food), c.overridden ? 'entered by hand' : c.missing ? `${c.missing} item${c.missing === 1 ? '' : 's'} not priced` : 'all priced')}
       ${stat('Staff', rupees(R.staff), R.staffByHand ? 'entered by hand' : `${R.staffRows.reduce((s, r) => s + r.n, 0)} people`)}
       ${stat('Transport', rupees(R.transport), R.trips ? `${R.trips} tempo trip${R.trips === 1 ? '' : 's'}${R.tripRate ? '' : ', no rate'}` : 'enter guests')}
       ${stat('Total cost', rupees(c.cost), `with other${R.rc.loss ? ' & utensil loss' : ''}`)}
@@ -589,7 +596,7 @@ function renderPay() {
   document.querySelectorAll('#payInputs [data-p]').forEach(el => { if (el !== document.activeElement) el.value = o[el.dataset.p] ?? ''; });
   $('#payPill').textContent = p.total ? (p.balance ? `Due ${rupees(p.balance)}` : 'Fully paid') : 'No rate yet';
   $('#paySum').innerHTML = !p.total ? '<p class="muted small">Enter guests and the rate you agreed per plate to see the bill and the 70 / 20 / 10 payment plan.</p>'
-    : `<div class="cost-sum"><div><small>Bill</small><b>${rupees(p.total)}</b><span>${Math.round(+o.guests)} × ${rupees(+o.rate)}</span></div>
+    : `<div class="cost-sum"><div><small>Bill</small><b>${rupees(p.total)}</b><span>${p.plates} plates × ${rupees(+o.rate)}</span></div>
       <div><small>Received</small><b>${rupees(p.paid)}</b></div><div><small>Balance</small><b>${rupees(p.balance)}</b></div></div>
       <ul class="paysched">${p.sched.map(s => `<li class="${s.done ? 'ok' : ''}">${s.done ? '✓' : '○'} ${esc(s.label)}: <b>${rupees(s.due)}</b>${!s.done && s.left < s.due ? ` (${rupees(s.left)} left)` : ""}</li>`).join('')}</ul>`;
   $('#payRows').innerHTML = (o.payments || []).map((x, i) => `<div class="logrow"><span><b>${rupees(+x.amt || 0)}</b> ${esc(x.mode || '')} <small>${esc(fmtDate(x.date))}</small></span>
@@ -732,7 +739,7 @@ function buildEquipPdf() {
 // Private owner report: every cost, the bill and the profit. Built-in PDF fonts have no ₹ glyph, so amounts read "Rs".
 const rs = n => 'Rs ' + Math.round(n).toLocaleString('en-IN');
 function buildOwnerPdf() {
-  const o = S.cur, R = moneyReport(o, S.dishes, S.prices, S.pay), { c } = R;
+  const o = S.cur, R = moneyReport(o, S.dishes, S.prices, S.pay, S.vendorList), { c } = R;
   if (!R.parts.length) { alert('Add at least one dish with a quantity first.'); return null; }
   const P = pdfStart('OWNER REPORT  ·  PRIVATE', R.parts); if (!P) return null;
   const { doc, table, section, SAND } = P;
@@ -746,18 +753,23 @@ function buildOwnerPdf() {
   const plates = R.plates ? ` (${rs(c.perPlate)} / plate)` : '';
   block('Summary', { body: [
     ['Client', [o.client, o.clientPhone].filter(Boolean).join('  ·  ') || '-'],
-    [R.billFromRate ? `Client bill (${Math.round(+o.guests)} x ${rs(+o.rate)})` : `Quote (cost + ${+(o.profit ?? 30) || 0}%)`, rs(R.bill)],
+    ['Plates', `booked ${Math.round(+o.guests) || '-'}  ·  served ${o.served ? Math.round(+o.served) : 'not entered yet'}` + (R.plateSets ? `  ·  plate sets bought ${R.plateSets}${o.served ? `, ${Math.max(0, R.plateSets - Math.round(+o.served))} left over` : ''}` : '')],
+    [R.billFromRate ? `Client bill (${R.pp.plates} plates x ${rs(+o.rate)})` : `Quote (cost + ${+(o.profit ?? 30) || 0}%)`, rs(R.bill)],
     ['Received', rs(R.pp.paid)], ['Balance due', rs(R.billFromRate ? R.pp.balance : 0)],
-    ['Ingredients' + (c.overridden ? ' (entered by hand)' : c.missing ? ` (${c.missing} not priced)` : ''), rs(c.food)],
+    ['Ingredients & disposables' + (c.overridden ? ' (entered by hand)' : c.missing ? ` (${c.missing} not priced)` : ''), rs(c.food)],
     ['Staff' + (R.staffByHand ? ' (entered by hand)' : ''), rs(R.staff)], [`Transport (${R.trips} tempo trips)`, rs(R.transport)],
     ['Other costs', rs(R.other)], ['Utensils lost / broken', rs(R.rc.loss)], ['Total cost' + plates, rs(c.cost)],
     ['PROFIT', `${rs(R.profit)}  (${Math.round(R.margin)}%)`]],
-    columnStyles: { 1: B_ }, didParseCell: d => { if (d.row.index >= 9) { d.cell.styles.fontStyle = 'bold'; d.cell.styles.fillColor = [250, 245, 230]; } } });
+    columnStyles: { 1: B_ }, didParseCell: d => { if (d.row.index >= 10) { d.cell.styles.fontStyle = 'bold'; d.cell.styles.fillColor = [250, 245, 230]; } } });
 
-  block('A.  Ingredients: quantity and price', { head: [['Ingredient', 'Vendor bucket', 'Qty', 'Rate', 'Amount']],
+  block('A.  Ingredients & disposables: quantity and price', { head: [['Ingredient', 'Vendor bucket', 'Qty', 'Rate', 'Amount']],
     body: c.lines.map(l => [l.name, l.cat, fmt(l.q, l.b), l.rate ? `${rs(l.rate)}/${PRICE_UNIT[l.b] || l.b}${l.src ? ' (quote)' : ''}` : 'no price', l.rate ? rs(l.amount) : '-']),
     foot: foot('Total', '', '', '', rs(c.lines.reduce((s, l) => s + l.amount, 0))),
     columnStyles: { 1: { textColor: SAND }, 2: R_, 3: R_, 4: B_ } });
+
+  if (R.vendorPay.length) block('Vendors: who gets paid', { head: [['Buys', 'Vendor', 'Phone', 'Items', 'Amount']],
+    body: R.vendorPay.map(m => [m.cats.join(', '), [m.who, m.by && m.by !== m.who ? `quote: ${m.by}` : ''].filter(Boolean).join('  ·  ') || 'not set', m.phone ? '+' + m.phone : '-', m.count, rs(m.amount)]),
+    foot: foot('Total', '', '', '', rs(R.vendorPay.reduce((s, m) => s + m.amount, 0))), columnStyles: { 0: { textColor: SAND }, 3: R_, 4: B_ } });
 
   block('B.  Staff: count and pay', { head: [['Role', 'Count', 'Rs / person', 'Amount']],
     body: R.staffRows.map(r => [r.role, r.n, r.rate ? rs(r.rate) : 'no rate', rs(r.amt)]),
@@ -1153,7 +1165,7 @@ function initUI() {
     save(); renderOrder(); renderResults();
     toast(`✓ ${pkg.name} loaded for ${S.cur.guests} guests (${pkg.note}). Veg mains are set to 10% of guests: change any quantity you need.`);
   };
-  $('#payInputs').addEventListener('input', e => { const k = e.target.dataset.p; if (k) { S.cur[k] = e.target.value; save(); renderPay(); } });
+  $('#payInputs').addEventListener('input', e => { const k = e.target.dataset.p; if (k) { S.cur[k] = e.target.value; save(); renderPay(); renderCost(false); } });
   $('#oGuests').addEventListener('input', () => renderPay());
   $('#payAdd').onclick = () => {
     const amt = Math.round(+$('#payAmt').value || 0); if (amt <= 0) return alert('Enter the amount received.');

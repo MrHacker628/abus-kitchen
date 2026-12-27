@@ -10,7 +10,7 @@ Live: **https://mrhacker628.github.io/abus-kitchen/**
 - **Dish library (`menu.js`):** about 180 ready recipes per 100 plates (biryanis, chicken & mutton gravies, kebabs & tandoor, breads, salads & raita, veg starters & gravies, drinks, desserts, chaat & live counters, paan), each with ingredients in vendor buckets and its utensils and disposables. Existing devices get them once; a dish you delete is not brought back. Raise `version` in `menu.js` when adding dishes.
 - **Ready packages:** Standard 1-2, Premium 1-2, Special 1-3 fill the whole menu for the guest count in one tap (veg mains 10% of guests, starters half when there are many).
 - **Client & payments:** client name and phone, agreed rate per plate, the 70 / 20 / 10 payment plan, payments received (cash, GPay, PhonePe, bank) and a WhatsApp payment reminder. The balance shows on each saved order.
-- **Owner report PDF (private):** in Costing. Every ingredient with qty, rate and amount; staff by role with pay per person; the team's names and numbers; tempo trips and transport cost; utensils sent, back, missing and loss; payments; total cost, bill and profit. Pay per role and per tempo trip are saved once in "Staff pay & tempo rates".
+- **Owner report PDF (private):** in Costing. Every ingredient with qty, rate and amount; staff by role with pay per person; the team's names and numbers; tempo trips and transport cost; utensils sent, back, missing and loss; payments; total cost, bill and profit. Disposables (plates, glasses, water) are priced like ingredients; each vendor is listed with phone and what you owe them; plates served after the event bill any extra plates. Pay per role and per tempo trip are saved once in "Staff pay & tempo rates".
 - **Vendor buckets:** Bhaji / Kachha Masala, Sukha Masala, Ration, Dairy, Meat & Seafood, Disposables & Utensils, Extras (Tea / Paan / Counters). Older recipes are mapped automatically.
 - **Equipment & disposables** per dish (utensils, disposables, PPE), scaled with backup units, with its own PDF and a return check after the event (missing pieces and their cost).
 - **Guest count** sets all plate-based dishes at once (dishes changed by hand keep their number).
@@ -49,7 +49,7 @@ Then open http://localhost:8765.
 
 ## Publish an update (GitHub Pages)
 1. Change the files.
-2. In `sw.js`, bump the version: `abus-kitchen-v26` → `abus-kitchen-v27`.
+2. In `sw.js`, bump the version: `abus-kitchen-v27` → `abus-kitchen-v28`.
 3. Commit and push:
    ```
    git add -A
