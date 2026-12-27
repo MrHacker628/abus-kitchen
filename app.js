@@ -2,9 +2,16 @@
 /* Abu's Kitchen (Catering & Events, Goa) — all client-side. Pure logic first (testable in Node), UI below. */
 
 const CATS = ['Rice/Biryani', 'Gravy', 'Starter', 'Dessert', 'Goan Special'];
-const ICATS = ['Produce', 'Meat', 'Grocery', 'Spices', 'Dairy', 'Disposables'];
+// Vendor buckets: each category can go to its own vendor.
+const ICATS = ['Bhaji / Kachha Masala', 'Sukha Masala', 'Ration', 'Dairy', 'Meat & Seafood', 'Disposables & Utensils', 'Extras (Tea / Paan / Counters)'];
+const DISP = ICATS[5], STAFF_LEAD = 'Staff lead';
+// Category names before the vendor-bucket upgrade, so old recipes and backups keep working.
+const OLD_CAT = { Produce: ICATS[0], Spices: ICATS[1], Grocery: ICATS[2], Dairy: ICATS[3], Meat: ICATS[4], Disposables: ICATS[5] };
+const catOf = c => OLD_CAT[c] || (ICATS.includes(c) ? c : ICATS[2]);
 const UNITS = ['kg', 'g', 'L', 'ml', 'pcs'];
-const ing = (name, cat, qty, unit, note = '') => ({ name, cat, qty, unit, note });
+const EQUIP_TYPES = ['utensil', 'disposable', 'ppe'];
+const ing = (name, cat, qty, unit, note = '', itemCode = '') => ({ name, cat: catOf(cat), qty, unit, note, itemCode });
+const eq = (itemName, category, qtyPerBase, backupCount = 0, notes = '') => ({ itemName, category, qtyPerBase, backupCount, notes });
 
 const SAMPLE = [
   { id: 'biryani', name: 'Chicken Dum Biryani', cat: 'Rice/Biryani', unit: 'plates', baseQty: 50, ings: [
@@ -24,7 +31,8 @@ const SAMPLE = [
     ing('Saffron', 'Spices', 2, 'g', 'Soak in warm milk'),
     ing('Milk', 'Dairy', 250, 'ml'),
     ing('Salt', 'Grocery', 250, 'g'),
-  ] },
+  ], equipmentBom: [eq('Biryani deg (handi)', 'utensil', 0.5, 0, 'With lid & dough seal'), eq('Serving ladle', 'utensil', 0.2, 1),
+    eq('Foil containers', 'disposable', 5, 5, 'For parcels'), eq('Food-grade gloves (pairs)', 'ppe', 2, 4)] },
   { id: 'hydgravy', name: 'Hyderabadi Gravy', cat: 'Gravy', unit: 'kg', baseQty: 5, ings: [
     ing('Onions', 'Produce', 2, 'kg', 'Brown fry & grind'),
     ing('Tomatoes', 'Produce', 1.5, 'kg', 'Puree'),
@@ -38,7 +46,7 @@ const SAMPLE = [
     ing('Fresh Cream', 'Dairy', 250, 'ml'),
     ing('Coriander Leaves', 'Produce', 100, 'g'),
     ing('Salt', 'Grocery', 100, 'g'),
-  ] },
+  ], equipmentBom: [eq('Gravy patila (20 L)', 'utensil', 0.25, 0), eq('Serving ladle', 'utensil', 0.25, 0)] },
   { id: 'xacuti', name: 'Goan Chicken Xacuti', cat: 'Goan Special', unit: 'plates', baseQty: 50, ings: [
     ing('Chicken (curry cut)', 'Meat', 6, 'kg'),
     ing('Grated Coconut', 'Produce', 2, 'kg', 'Roast till brown'),
@@ -56,7 +64,7 @@ const SAMPLE = [
     ing('Ginger Garlic Paste', 'Grocery', 250, 'g'),
     ing('Refined Oil', 'Grocery', 500, 'ml'),
     ing('Salt', 'Grocery', 120, 'g'),
-  ] },
+  ], equipmentBom: [eq('Gravy patila (20 L)', 'utensil', 0.5, 0), eq('Serving ladle', 'utensil', 0.2, 1)] },
   { id: 'chicken65', name: 'Chicken 65', cat: 'Starter', unit: 'plates', baseQty: 50, ings: [
     ing('Boneless Chicken', 'Meat', 5, 'kg', 'Cut 1 inch cubes'),
     ing('Curd', 'Dairy', 500, 'g'),
@@ -67,14 +75,14 @@ const SAMPLE = [
     ing('Curry Leaves', 'Produce', 100, 'g'),
     ing('Refined Oil', 'Grocery', 3, 'L', 'For deep frying'),
     ing('Salt', 'Grocery', 80, 'g'),
-  ] },
+  ], equipmentBom: [eq('Kadhai (frying)', 'utensil', 0.2, 0), eq('Slotted spoon (jhara)', 'utensil', 0.2, 1), eq('Tissue paper rolls', 'disposable', 1, 2), eq('Heat gloves (pairs)', 'ppe', 0.2, 1)] },
   { id: 'gulabjamun', name: 'Gulab Jamun', cat: 'Dessert', unit: 'plates', baseQty: 100, ings: [
     ing('Khoya (Mawa)', 'Dairy', 2, 'kg'),
     ing('Maida', 'Grocery', 300, 'g'),
     ing('Sugar', 'Grocery', 4, 'kg', 'Syrup'),
     ing('Ghee', 'Dairy', 2, 'L', 'For frying'),
     ing('Cardamom Powder', 'Spices', 20, 'g'),
-  ] },
+  ], equipmentBom: [eq('Dessert bowls', 'disposable', 110, 20), eq('Serving spoon', 'utensil', 0.4, 1)] },
 ];
 
 // Every quantity is normalised to g / ml / pcs so identical ingredients add up across dishes.
@@ -96,7 +104,7 @@ function consolidate(lines) {
   for (const l of lines) {
     const k = l.name.trim().toLowerCase() + '|' + l.b;
     const e = m.get(k);
-    if (e) e.q += l.q; else m.set(k, { name: l.name.trim(), cat: l.cat, q: l.q, b: l.b });
+    if (e) { e.q += l.q; e.itemCode ||= l.itemCode || ''; } else m.set(k, { name: l.name.trim(), cat: l.cat, q: l.q, b: l.b, itemCode: l.itemCode || '' });
   }
   const rank = c => { const i = ICATS.indexOf(c); return i < 0 ? 99 : i; };
   return [...m.values()].sort((a, b) => rank(a.cat) - rank(b.cat) || a.name.localeCompare(b.name));
@@ -106,7 +114,30 @@ function compute(order, dishes) {
     .map(it => ({ dish: dishes.find(d => d.id === it.dishId), qty: +it.qty || 0 }))
     .filter(p => p.dish && p.qty > 0)
     .map(p => ({ ...p, lines: scaleItem(p.dish, p.qty) }));
-  return { parts, total: consolidate(parts.flatMap(p => p.lines)) };
+  return { parts, total: consolidate(parts.flatMap(p => p.lines)), equip: equipmentList(parts) };
+}
+// Equipment & disposables per dish, scaled like ingredients (rounded up per dish) plus fixed backup units.
+function equipmentList(parts) {
+  const m = new Map();
+  for (const p of parts) for (const e of p.dish.equipmentBom || []) {
+    const name = String(e.itemName || '').trim(); if (!name) continue;
+    const need = Math.ceil((+e.qtyPerBase || 0) * p.qty / p.dish.baseQty - 1e-9), backup = Math.max(0, Math.round(+e.backupCount || 0));
+    const k = name.toLowerCase(), x = m.get(k);
+    if (x) { x.need += need; x.backup += backup; if (e.notes && !x.notes.includes(e.notes)) x.notes = [x.notes, e.notes].filter(Boolean).join('; '); }
+    else m.set(k, { key: k, itemName: name, category: EQUIP_TYPES.includes(e.category) ? e.category : 'utensil', need, backup, notes: e.notes || '' });
+  }
+  return [...m.values()].map(x => ({ ...x, total: x.need + x.backup }))
+    .sort((a, b) => EQUIP_TYPES.indexOf(a.category) - EQUIP_TYPES.indexOf(b.category) || a.itemName.localeCompare(b.itemName));
+}
+// Returnable items (not disposables): dispatched vs returned. Dispatched defaults to the planned total.
+function reconcile(equip, recon = {}) {
+  const num = v => (v === '' || v == null ? null : Math.max(0, +v || 0));
+  const rows = equip.filter(e => e.category !== 'disposable').map(e => {
+    const r = recon[e.key] || {}, out = num(r.out) ?? e.total, back = num(r.back), cost = num(r.cost) || 0;
+    const missingQty = back == null ? 0 : Math.max(0, out - back);
+    return { ...e, out, back, missingQty, cost, loss: missingQty * cost };
+  });
+  return { rows, missing: rows.reduce((s, r) => s + r.missingQty, 0), loss: rows.reduce((s, r) => s + r.loss, 0) };
 }
 // Total prep weight of scaled lines: solids and liquids kept apart (pcs excluded).
 function prepWeight(lines) {
@@ -119,7 +150,6 @@ function totalsLine(parts) {
   return [sum('plates') && `${sum('plates')} plates`, sum('kg') && `${sum('kg')} kg`].filter(Boolean).join(' + ') || '0';
 }
 
-const CAT_LABEL = { Meat: 'Meat & Seafood', Spices: 'Spices & Masala' };
 
 // Staff & logistics from the guest count (banquet ratios: 1 waiter per 32 guests, etc.).
 // shortcut: ratios are fixed here, move them to Settings if different events need different ratios.
@@ -129,9 +159,24 @@ function staffPlan(guests, dishCount) {
   return {
     staff: [['Head cook', 1], ['Waiters', up(32, 6)], ['Frymen', up(250, 1)], ['Kitchen helpers', up(150, 2)], ['Washing (akkas)', up(200, 2)]],
     logistics: [['Tempo trips', up(350, 1)], ['Chafing dishes', dishCount + 2]],
-    supplies: [['Plate & cup sets', Math.ceil(g * 1.15)], ['Drinking water', `${Math.ceil(g * 1.5)} L`]],
+    supplies: supplies(g).map(([n, q, b]) => [n, b === 'pcs' ? q : fmt(q, b)]),
   };
 }
+const supplies = g => [['Plate & cup sets', Math.ceil(g * 1.15), 'pcs'], ['Drinking water', Math.ceil(g * 1.5) * 1000, 'ml']];
+// Crew after manual changes (e.g. +5 waiters for a VIP section); each change is logged with its reason.
+function crewCounts(plan, adjust = []) {
+  return plan.staff.map(([role, n]) => {
+    const d = adjust.filter(a => a.role === role).reduce((s, a) => s + (+a.delta || 0), 0);
+    return [role, Math.max(0, n + d), d];
+  });
+}
+// Who gets a category's order: the first active main vendor with a number, else the first active backup.
+function pickVendor(list = [], cat) {
+  const act = list.filter(v => v.cat === cat && v.active !== false && waPhone(v.phone));
+  return act.find(v => !v.isBackup) || act[0] || null;
+}
+const PHASES = ['prep', 'cooking', 'serving', 'cleanup', 'segregation', 'washing'];
+const ROLES = ['Waiter', 'Head Waiter', 'Cook', 'Helper', 'Cleaner', 'Washer'];
 // WhatsApp number for wa.me: digits only, Indian 10-digit numbers get 91. '' means "pick the contact in WhatsApp".
 function waPhone(p) {
   let d = String(p || '').replace(/\D/g, '').replace(/^0+/, '');
@@ -143,83 +188,165 @@ function fmtDate(d) {
   return t && !isNaN(t) ? t.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : (d || '-');
 }
 // One WhatsApp message per vendor (categories sharing a number are merged) + a duty roster for the staff lead.
-function dispatchList(order, dishes, vendors = {}, biz = "Abu's Kitchen") {
-  const { parts, total } = compute(order, dishes);
+function dispatchList(order, dishes, vendors = [], biz = "Abu's Kitchen", staff = []) {
+  const { parts, total, equip } = compute(order, dishes);
   const g = Math.round(+order.guests || 0), plan = staffPlan(g, parts.length), forG = g ? ` (${g} guests)` : '';
   const head = title => [`*${title} - ${String(biz || "Abu's Kitchen").toUpperCase()}*`, `📅 *Date:* ${fmtDate(order.date)}`];
-  const cats = [...new Set(total.map(l => l.cat))];
-  if (plan && !cats.includes('Disposables')) cats.push('Disposables');
+  const disp = equip.filter(e => e.category === 'disposable');
+  const cats = ICATS.filter(c => total.some(l => l.cat === c) || (c === DISP && (plan || disp.length)));
   const groups = new Map();
   for (const c of cats) {
-    const phone = waPhone(vendors[c]), k = phone || c;
-    if (!groups.has(k)) groups.set(k, { phone, cats: [] });
-    groups.get(k).cats.push(c);
+    const v = pickVendor(vendors, c), phone = v ? waPhone(v.phone) : '', k = phone || c;
+    if (!groups.has(k)) groups.set(k, { phone, cats: [], who: new Set() });
+    groups.get(k).cats.push(c); if (v) groups.get(k).who.add((v.name || '').trim() + (v.isBackup ? ' (backup)' : ''));
   }
   const out = [...groups.values()].map(gr => {
     const lines = [...head('ORDER'), `📍 *Deliver to:* ${order.deliverTo || order.venue || '-'}`];
     if (order.deliverBy) lines.push(`⏰ *Deliver by:* ${order.deliverBy} sharp`);
-    let count = 0;
+    const items = [];
     for (const c of gr.cats) {
-      const items = total.filter(l => l.cat === c).map(l => `• ${l.name}: ${fmt(l.q, l.b)}`);
-      if (c === 'Disposables' && plan) plan.supplies.forEach(([k, v]) => items.push(`• ${k}: ${v}`));
-      count += items.length;
-      lines.push('', `*${(CAT_LABEL[c] || c).toUpperCase()}${forG}:*`, ...items);
+      const its = total.filter(l => l.cat === c).map(l => ({ n: l.name, code: l.itemCode || '', q: l.q, b: l.b }));
+      if (c === DISP) {
+        disp.forEach(e => its.push({ n: e.itemName, code: '', q: e.total, b: 'pcs' }));
+        if (plan) supplies(g).forEach(([n, q, b]) => its.push({ n, code: '', q, b }));
+      }
+      items.push(...its);
+      lines.push('', `*${c.toUpperCase()}${forG}:*`, ...its.map(i => `• ${i.n}${i.code ? ` [${i.code}]` : ''}: ${fmt(i.q, i.b)}`));
     }
     lines.push('', '_Please reply "ACCEPTED" to confirm._');
-    return { key: gr.cats.map(c => CAT_LABEL[c] || c).join(' + '), phone: gr.phone, count, text: lines.join('\n') };
+    return { key: gr.cats.join(' + '), cats: gr.cats, phone: gr.phone, who: [...gr.who].filter(w => w && w !== ' (backup)').join(', '), count: items.length, items, text: lines.join('\n') };
   });
   if (plan) {
+    const crew = crewCounts(plan, order.adjust), lead = pickVendor(vendors, STAFF_LEAD);
     const lines = [...head('DUTY ROSTER'), `📍 *Venue:* ${order.venue || '-'}`];
     if (order.reportAt) lines.push(`⏰ *Reporting:* ${order.reportAt} sharp`);
     if (order.dress) lines.push(`👔 *Dress code:* ${order.dress}`);
-    lines.push('', `*CREW${forG}:*`, ...plan.staff.map(([k, n]) => `• ${k}: ${n}`), '', '_Please confirm the attendance list._');
-    out.push({ key: 'Staff lead', phone: waPhone(vendors.Staff), count: plan.staff.length, text: lines.join('\n') });
+    lines.push('', `*CREW${forG}:*`, ...crew.map(([k, n]) => `• ${k}: ${n}`));
+    const duty = (order.duty || []).map(d => ({ ...d, who: staff.find(x => x.id === d.staffId) })).filter(d => d.who);
+    if (duty.length) {
+      lines.push('', '*DUTIES:*');
+      PHASES.forEach(ph => duty.filter(d => d.phase === ph).forEach(d => lines.push(`• ${ph[0].toUpperCase() + ph.slice(1)}: ${d.who.name} (${d.who.role})${d.task ? ` - ${d.task}` : ''}`)));
+    }
+    lines.push('', '_Please confirm the attendance list._');
+    out.push({ key: STAFF_LEAD, cats: [], phone: lead ? waPhone(lead.phone) : '', who: lead?.name || '', count: crew.length, items: [], text: lines.join('\n') });
   }
   return out;
+}
+
+/* ---- Vendor quotes: request and reply travel as links inside WhatsApp messages (no server) ---- */
+const b64e = obj => { let bin = ''; new TextEncoder().encode(JSON.stringify(obj)).forEach(c => { bin += String.fromCharCode(c); }); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const b64d = str => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(str.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
+const STATUSES = ['matched', 'replaced', 'unavailable'];
+function quoteRequest(order, msg, biz, myPhone) {
+  return { t: 'q', id: order.id, ev: order.event || '', date: order.date || '', venue: order.deliverTo || order.venue || '', biz: biz || '', ph: waPhone(myPhone), key: msg.key,
+    items: msg.items.map(i => [i.n, i.code, +i.q.toFixed(3), i.b]) };
+}
+// Reads a quote or reply link (or a whole pasted WhatsApp message containing one). Returns null if there is none.
+function parseLink(text) {
+  const m = String(text || '').match(/#(quote|reply)=([\w-]+)/); if (!m) return null;
+  let d; try { d = b64d(m[2]); } catch { return null; }
+  const want = m[1] === 'quote' ? 'q' : 'r';
+  if (!d || d.t !== want || typeof d.id !== 'string' || typeof d.key !== 'string' || !Array.isArray(d.items)) return null;
+  return d;
+}
+function quoteReply(req, vendor, rows) {
+  return { t: 'r', id: req.id, key: req.key, by: String(vendor || '').slice(0, 60), items: rows.map(r => [r.n, r.b, Math.max(0, +r.rate || 0), STATUSES.includes(r.st) ? r.st : 'matched', String(r.note || '').slice(0, 120)]) };
+}
+function applyReply(order, rep, at = '') {
+  (order.quotes ||= {})[rep.key] = { by: rep.by || '', at, items: rep.items.filter(i => Array.isArray(i) && i[0])
+    .map(([n, b, rate, st, note]) => ({ n: String(n), b: String(b), rate: Math.max(0, +rate || 0), st: STATUSES.includes(st) ? st : 'matched', note: String(note || '') })) };
+}
+// Rates from vendor quotes (override saved prices for this event) and the items that need attention.
+function quoteState(order) {
+  const rates = {}, issues = [];
+  for (const [key, q] of Object.entries(order.quotes || {})) for (const i of q.items) {
+    if (i.st !== 'unavailable' && i.rate > 0) rates[priceKey({ name: i.n, b: i.b })] = i.rate;
+    if (i.st !== 'matched') issues.push({ ...i, key, by: q.by });
+  }
+  return { rates, issues };
 }
 
 // Costing: prices are ₹ per kg / L / pc, saved once per item (name + base unit) and reused for every order.
 const priceKey = l => l.name.trim().toLowerCase() + '|' + l.b;
 const PRICE_UNIT = { g: 'kg', ml: 'L', pcs: 'pc' };
-function costing(total, prices = {}, { staff = 0, other = 0, profit = 0, plates = 0 } = {}) {
+const lineAmount = (rate, q, b) => rate * (b === 'pcs' ? Math.ceil(q - 1e-9) : q / 1000);
+function costing(total, prices = {}, { staff = 0, other = 0, profit = 0, plates = 0, quoted = {}, foodOverride = '' } = {}) {
   const lines = total.map(l => {
-    const rate = Math.max(0, +prices[priceKey(l)] || 0);
-    return { ...l, rate, amount: rate * (l.b === 'pcs' ? Math.ceil(l.q - 1e-9) : l.q / 1000) };
+    const k = priceKey(l), src = quoted[k] > 0 ? 'quote' : '', rate = Math.max(0, +(src ? quoted[k] : prices[k]) || 0);
+    return { ...l, rate, src, amount: lineAmount(rate, l.q, l.b) };
   });
-  const food = lines.reduce((s, l) => s + l.amount, 0);
+  const over = foodOverride === '' || foodOverride == null ? null : Math.max(0, +foodOverride || 0);
+  const food = over ?? lines.reduce((s, l) => s + l.amount, 0);
   const cost = food + Math.max(0, +staff || 0) + Math.max(0, +other || 0);
   const quote = cost * (1 + Math.max(0, +profit || 0) / 100);
-  return { lines, missing: lines.filter(l => !l.rate).length, food, cost, quote, profit: quote - cost,
+  return { lines, missing: over == null ? lines.filter(l => !l.rate).length : 0, overridden: over != null, food, cost, quote, profit: quote - cost,
     perPlate: plates ? cost / plates : 0, pricePerPlate: plates ? quote / plates : 0 };
 }
 const rupees = n => '₹' + Math.round(n).toLocaleString('en-IN');
 
-if (typeof module !== 'undefined') module.exports = { toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, SAMPLE };
+if (typeof module !== 'undefined') module.exports = { toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, b64e, ICATS, SAMPLE };
 
 /* ---------------- UI ---------------- */
 const KEY = 'caterprep.v1';
-let S, view = 'dish', editing = null, heroHas = null;
+let S, view = 'dish', editing = null, heroHas = null, lang = 'en';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const opts = (list, sel) => list.map(v => `<option${v === sel ? ' selected' : ''}>${esc(v)}</option>`).join('');
 const dishById = id => S.dishes.find(d => d.id === id);
 const blankOrder = () => ({ id: uid(), event: '', date: new Date().toISOString().slice(0, 10), venue: '', time: '', items: [],
-  guests: '', deliverBy: '', deliverTo: '', reportAt: '', dress: '', sent: {}, staffCost: '', otherCost: '', profit: 30 });
+  guests: '', deliverBy: '', deliverTo: '', reportAt: '', dress: '', sent: {}, staffCost: '', otherCost: '', profit: 30, foodOverride: '',
+  adjust: [], duty: [], recon: {}, quotes: {} });
 // Order text fields bound to inputs (older saved orders simply lack the newer ones).
 const FIELDS = [['#oEvent', 'event'], ['#oDate', 'date'], ['#oVenue', 'venue'], ['#oTime', 'time'], ['#oDeliverBy', 'deliverBy'], ['#oDeliverTo', 'deliverTo'], ['#oReport', 'reportAt'], ['#oDress', 'dress']];
-const VENDOR_FIELDS = [['Produce', 'Vegetables & produce'], ['Meat', 'Meat & seafood'], ['Grocery', 'Grocery / kirana'], ['Spices', 'Spices & masala'], ['Dairy', 'Dairy'], ['Disposables', 'Disposables'], ['Staff', 'Staff lead (duty roster)']];
+const CREW_ROLES = staffPlan(1, 0).staff.map(r => r[0]);
+const HELP_VIDEO = ''; // paste a YouTube embed link (https://www.youtube.com/embed/...) to show the walkthrough video
 
+// All saving goes through here.
+// shortcut: localStorage only. For accounts + cloud sync later, set cloud = { signIn(), push(data), pull() }; nothing is sent anywhere today.
+const storageAdapter = {
+  load: () => JSON.parse(localStorage.getItem(KEY)),
+  save: data => localStorage.setItem(KEY, JSON.stringify(data)),
+  cloud: null,
+};
+// Old single-number-per-category vendors ({ Produce: '98...' }) become vendor entries.
+const vendorsFromOld = obj => Object.entries(obj || {}).filter(([, ph]) => typeof ph === 'string' && ph.trim())
+  .map(([k, ph]) => ({ id: uid(), cat: k === 'Staff' ? STAFF_LEAD : catOf(k), name: '', phone: ph.trim(), active: true, isBackup: false }));
+function migrate() {
+  S.prices ||= {}; S.staff ||= []; S.myPhone ||= '';
+  S.dishes.forEach(d => { d.ings.forEach(i => { i.cat = catOf(i.cat); i.itemCode ||= ''; }); d.equipmentBom ||= []; });
+  if (!Array.isArray(S.vendorList)) S.vendorList = vendorsFromOld(S.vendors);
+  delete S.vendors;
+}
 function load() {
-  try { S = JSON.parse(localStorage.getItem(KEY)); } catch { S = null; }
+  try { S = storageAdapter.load(); } catch { S = null; }
   if (!S || !Array.isArray(S.dishes)) S = { biz: "Abu's Kitchen", dishes: structuredClone(SAMPLE), orders: [], cur: blankOrder() };
-  S.vendors ||= {};
-  S.prices ||= {};
+  migrate();
 }
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  try { storageAdapter.save(S); storageAdapter.cloud?.push(S); }
   catch (e) { alert('Could not save on this device (storage full?). Export a backup now.\n' + e.message); }
 }
+
+/* ---- language ---- */
+const t = s => (lang !== 'en' && I18N[s]?.[LANGS.indexOf(lang) - 1]) || s;
+function applyLang() {
+  document.documentElement.lang = lang;
+  $('#lang').value = lang; $('#langCode').textContent = LANG_CODE[lang] || 'EN';
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    if (el.dataset.en == null) { el.dataset.en = el.innerHTML; el.dataset.k = el.dataset.i18n || el.textContent.trim(); }
+    if (lang === 'en') el.innerHTML = el.dataset.en; else el.textContent = t(el.dataset.k);
+  });
+  document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.dataset.ph ??= el.placeholder; el.placeholder = t(el.dataset.ph); });
+}
+const openWa = (phone, text) => { const url = `https://wa.me/${phone || ''}?text=` + encodeURIComponent(text); if (!window.open(url, '_blank')) location.href = url; };
+async function copyText(text, btn) {
+  try { await navigator.clipboard.writeText(text); const old = btn.textContent; btn.textContent = '✓'; setTimeout(() => { btn.textContent = old; }, 1200); }
+  catch { prompt('Copy this text:', text); }
+}
+// Only touch a <select> when its options change, so a choice in progress is kept.
+const setOpts = (el, html) => { if (el.dataset.sig !== html) { el.innerHTML = html; el.dataset.sig = html; } };
+const cap = s => s[0].toUpperCase() + s.slice(1);
 
 function renderOrder() {
   const o = S.cur;
@@ -254,40 +381,84 @@ const catCls = c => `b${Math.max(0, CATS.indexOf(c))}`;
 const dot = c => `<span class="dot ${catCls(c)}" aria-hidden="true"></span>`;
 const badge = c => `<span class="badge ${catCls(c)}"><span class="dot" aria-hidden="true"></span>${esc(c)}</span>`;
 function renderOps() {
-  const n = compute(S.cur, S.dishes).parts.length, plan = staffPlan(S.cur.guests, n);
-  $('#staffPill').textContent = plan ? `${plan.staff.reduce((s, [, c]) => s + c, 0)} staff · ${S.cur.guests} guests` : 'Set guests';
+  const o = S.cur, n = compute(o, S.dishes).parts.length, plan = staffPlan(o.guests, n);
+  const crew = plan ? crewCounts(plan, o.adjust) : [];
+  $('#staffPill').textContent = plan ? `${crew.reduce((s, [, c]) => s + c, 0)} staff · ${o.guests} guests` : 'Set guests';
   const grp = (title, rows) => `<div class="res-group"><p class="cat">${title}</p><ul class="lines">${rows.map(([k, v]) => `<li><div class="ln"><span>${esc(k)}</span><i></i><b>${esc(v)}</b></div></li>`).join('')}</ul></div>`;
   $('#staffBody').innerHTML = plan
-    ? `<div class="ops">${grp('Crew', plan.staff)}${grp('Logistics', plan.logistics)}${grp('Supplies', plan.supplies)}</div>`
+    ? `<div class="ops">${grp('Crew', crew.map(([k, c, d]) => [k, d ? `${c} (${d > 0 ? '+' : ''}${d})` : c]))}${grp('Logistics', plan.logistics)}${grp('Supplies', plan.supplies)}</div>`
     : '<div class="empty"><b>How many guests?</b>Enter the guest count in Event Details to see waiters, cooks, helpers and supplies.</div>';
-  const sent = S.cur.sent || {};
-  $('#dispatch').innerHTML = dispatchList(S.cur, S.dishes, S.vendors, S.biz).map(m => `<div class="vrow"><div><b>${esc(m.key)}</b>
-    <small>${m.count} ${m.key === 'Staff lead' ? 'role' : 'item'}${m.count === 1 ? '' : 's'} · ${m.phone ? '+' + m.phone : 'no number saved'}${sent[m.key] ? ` · <span class="sent">✓ Sent ${esc(sent[m.key])}</span>` : ''}</small></div>
-    <button class="btn-cta sm" data-key="${esc(m.key)}">${sent[m.key] ? 'Resend' : 'Send'}</button></div>`).join('')
-    || '<div class="empty"><b>Nothing to send yet</b>Add dishes, or enter the guest count for the staff roster.</div>';
+  setOpts($('#adjRole'), opts(CREW_ROLES, 'Waiters'));
+  const adj = o.adjust || [];
+  $('#adjCount').textContent = adj.length ? `· ${adj.length}` : '';
+  $('#adjLog').innerHTML = adj.map((a, i) => `<div class="logrow"><span><b>${a.delta > 0 ? '+' : ''}${a.delta} ${esc(a.role)}</b> ${esc(a.reason || 'no reason given')} <small>${esc(a.at || '')}</small></span>
+    <button type="button" class="rm" data-i="${i}" aria-label="Remove this change">✕</button></div>`).join('');
+  setOpts($('#dutyStaff'), S.staff.map(x => `<option value="${esc(x.id)}">${esc(x.name || 'Unnamed')} (${esc(x.role)})</option>`).join(''));
+  setOpts($('#dutyPhase'), PHASES.map(p => `<option value="${p}">${cap(p)}</option>`).join(''));
+  $('#dutyEmpty').hidden = S.staff.length > 0;
+  const duty = (o.duty || []).map((d, i) => ({ ...d, i, who: S.staff.find(x => x.id === d.staffId) }));
+  $('#dutyCount').textContent = duty.length ? `· ${duty.length}` : '';
+  $('#dutyList').innerHTML = PHASES.flatMap(ph => duty.filter(d => d.phase === ph)).map(d => `<div class="logrow"><span><b>${cap(d.phase)}</b> · ${esc(d.who ? `${d.who.name} (${d.who.role})` : 'Removed staff')}${d.task ? ` – ${esc(d.task)}` : ''}</span>
+    ${d.who && waPhone(d.who.phone) ? `<button type="button" class="btn-ghost sm" data-wa="${d.i}">WhatsApp</button>` : ''}<button type="button" class="rm" data-i="${d.i}" aria-label="Remove duty">✕</button></div>`).join('');
+  const sent = o.sent || {};
+  $('#dispatch').innerHTML = dispatchList(o, S.dishes, S.vendorList, S.biz, S.staff).map(m => {
+    const q = o.quotes?.[m.key], bad = q ? q.items.filter(i => i.st !== 'matched').length : 0;
+    return `<div class="vrow"><div><b>${esc(m.key)}</b>
+    <small>${m.count} ${m.key === STAFF_LEAD ? 'role' : 'item'}${m.count === 1 ? '' : 's'} · ${m.phone ? `${m.who ? esc(m.who) + ' ' : ''}+${m.phone}` : 'no number saved'}${sent[m.key] ? ` · <span class="sent">✓ Sent ${esc(sent[m.key])}</span>` : ''}${q ? ` · <span class="${bad ? 'bad' : 'sent'}">Quote${q.by ? ' from ' + esc(q.by) : ''}${bad ? ` ⚠ ${bad}` : ' ✓'}</span>` : ''}</small></div>
+    <div class="vbtns">${m.key === STAFF_LEAD ? '' : `<button class="btn-ghost sm" data-act="quote" data-key="${esc(m.key)}">${t('Quote')}</button>`}<button class="btn-ghost sm" data-act="copy" data-key="${esc(m.key)}">${t('Copy')}</button>
+    <button class="btn-cta sm" data-act="send" data-key="${esc(m.key)}">${t(sent[m.key] ? 'Resend' : 'Send')}</button></div></div>`;
+  }).join('') || '<div class="empty"><b>Nothing to send yet</b>Add dishes, or enter the guest count for the staff roster.</div>';
+  renderEquip();
+}
+const EQ_LABEL = { utensil: 'Utensils', disposable: 'Disposables', ppe: 'PPE (gloves, aprons)' };
+function renderEquip() {
+  const { parts, equip } = compute(S.cur, S.dishes);
+  $('#equipPill').textContent = equip.length ? `${equip.reduce((s, e) => s + e.total, 0)} pcs · ${equip.length} items` : 'From recipes';
+  $('#equipPdf').disabled = !equip.length;
+  $('#equipBody').innerHTML = equip.length
+    ? `<div class="ops">${EQUIP_TYPES.filter(ty => equip.some(e => e.category === ty)).map(ty => `<div class="res-group"><p class="cat">${EQ_LABEL[ty]}</p><ul class="lines">${equip.filter(e => e.category === ty)
+      .map(e => `<li><div class="ln"><span>${esc(e.itemName)}</span><i></i><b>${e.total}</b></div>${e.backup || e.notes ? `<small>${e.backup ? `${e.need} + ${e.backup} backup` : ''}${e.backup && e.notes ? ' · ' : ''}${esc(e.notes)}</small>` : ''}</li>`).join('')}</ul></div>`).join('')}</div>`
+    : `<div class="empty"><b>No equipment yet</b>${parts.length ? 'Add utensils and disposables to your recipes on the Dishes tab.' : 'Add dishes to see utensils and disposables.'}</div>`;
+  renderRecon(true);
+}
+function renderRecon(rows) {
+  const rc = reconcile(compute(S.cur, S.dishes).equip, S.cur.recon);
+  $('#reconSum').textContent = rc.missing ? `· ${rc.missing} missing${rc.loss ? ` · ${rupees(rc.loss)}` : ''}` : '';
+  const miss = r => `${r.missingQty ? `${r.missingQty} missing` : r.back == null ? '' : '✓ all back'}${r.loss ? ` · ${rupees(r.loss)}` : ''}`;
+  if (!rows) { rc.rows.forEach(r => { const el = document.querySelector(`#reconRows [data-k="${CSS.escape(r.key)}"] b`); if (el) { el.textContent = miss(r); el.className = r.missingQty ? 'miss' : ''; } }); return; }
+  const v = (k, f) => esc(S.cur.recon?.[k]?.[f] ?? '');
+  $('#reconRows').innerHTML = rc.rows.length ? '<div class="rrow rhead"><span>Item</span><span>Sent</span><span>Back</span><span>₹ / pc</span><span>Result</span></div>' + rc.rows.map(r => `<div class="rrow" data-k="${esc(r.key)}"><span>${esc(r.itemName)}</span>
+    <input type="number" min="0" step="1" inputmode="numeric" data-r="out" value="${v(r.key, 'out')}" placeholder="${r.total}" aria-label="${esc(r.itemName)} sent">
+    <input type="number" min="0" step="1" inputmode="numeric" data-r="back" value="${v(r.key, 'back')}" placeholder="—" aria-label="${esc(r.itemName)} returned">
+    <input type="number" min="0" step="any" inputmode="decimal" data-r="cost" value="${v(r.key, 'cost')}" placeholder="0" aria-label="${esc(r.itemName)} replacement cost per piece">
+    <b class="${r.missingQty ? 'miss' : ''}">${miss(r)}</b></div>`).join('') : '<p class="muted small">No returnable utensils on this menu.</p>';
 }
 // Plates to divide the cost by: the guest count, else the biggest plate dish.
 const costPlates = parts => +S.cur.guests || Math.max(0, ...parts.filter(p => p.dish.unit === 'plates').map(p => p.qty));
 function renderCost(rows = true) {
   const { parts, total } = compute(S.cur, S.dishes), plates = costPlates(parts), o = S.cur;
-  const c = costing(total, S.prices, { staff: o.staffCost, other: o.otherCost, profit: o.profit ?? 30, plates });
+  const qs = quoteState(o);
+  const c = costing(total, S.prices, { staff: o.staffCost, other: o.otherCost, profit: o.profit ?? 30, plates, quoted: qs.rates, foodOverride: o.foodOverride });
   document.querySelectorAll('#costInputs [data-c]').forEach(el => { if (el !== document.activeElement) el.value = o[el.dataset.c] ?? (el.dataset.c === 'profit' ? 30 : ''); });
+  $('#quoteWarn').innerHTML = qs.issues.length ? `<div class="warn"><b>⚠ ${qs.issues.length} item${qs.issues.length === 1 ? '' : 's'} replaced or unavailable</b><ul>${qs.issues.map(i =>
+    `<li><b>${esc(i.n)}</b>: ${i.st === 'replaced' ? 'replaced' : 'not available'}${i.note ? ` (${esc(i.note)})` : ''} <small>${esc(i.by || i.key)}</small></li>`).join('')}</ul></div>` : '';
   $('#costPill').textContent = parts.length ? `Cost ${rupees(c.cost)}` : 'Private';
-  $('#priceMissing').textContent = c.missing ? `· ${c.missing} without price` : total.length ? '· all priced' : '';
+  $('#priceMissing').textContent = c.overridden ? '· overridden' : c.missing ? `· ${c.missing} without price` : total.length ? '· all priced' : '';
   const stat = (k, v, sub = '') => `<div><small>${k}</small><b>${v}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
   $('#costSum').innerHTML = !parts.length ? '<div class="empty"><b>No menu yet</b>Add dishes to see what the event costs you.</div>'
-    : `<div class="cost-sum">${stat('Ingredients', rupees(c.food), c.missing ? `${c.missing} item${c.missing === 1 ? '' : 's'} not priced` : 'all priced')}
+    : `<div class="cost-sum">${stat('Ingredients', rupees(c.food), c.overridden ? 'entered by hand' : c.missing ? `${c.missing} item${c.missing === 1 ? '' : 's'} not priced` : 'all priced')}
       ${stat('Total cost', rupees(c.cost), 'with staff & other')}
       ${plates ? stat('Cost per plate', rupees(c.perPlate), `for ${plates} plates`) : stat('Cost per plate', '—', 'enter guests')}
       ${plates ? stat('Charge per plate', rupees(c.pricePerPlate), `profit ${+(o.profit ?? 30) || 0}%`) : stat('Charge per plate', '—', 'enter guests')}
       ${stat('Quote total', rupees(c.quote))}
       ${stat('Your profit', rupees(c.profit))}</div>`;
+  const sub = l => `${fmt(l.q, l.b)} · ${l.rate ? rupees(l.amount) : 'no price'}${l.src ? ` (vendor quote ₹${l.rate}/${PRICE_UNIT[l.b] || l.b})` : ''}`;
   if (!rows) {
-    c.lines.forEach(l => { const el = document.querySelector(`#priceRows [data-pk="${CSS.escape(priceKey(l))}"]`); if (el) el.closest('.prow').querySelector('small').textContent = `${fmt(l.q, l.b)} · ${l.rate ? rupees(l.amount) : 'no price'}`; });
+    c.lines.forEach(l => { const el = document.querySelector(`#priceRows [data-pk="${CSS.escape(priceKey(l))}"]`); if (el) el.closest('.prow').querySelector('small').textContent = sub(l); });
     return;
   }
-  $('#priceRows').innerHTML = c.lines.map(l => `<div class="prow"><div><b>${esc(l.name)}</b><small>${fmt(l.q, l.b)} · ${l.rate ? rupees(l.amount) : 'no price'}</small></div>
-    <span class="pin">₹<input type="number" min="0" step="any" inputmode="decimal" data-pk="${esc(priceKey(l))}" value="${l.rate || ''}" aria-label="${esc(l.name)} price per ${PRICE_UNIT[l.b] || l.b}">/${PRICE_UNIT[l.b] || l.b}</span></div>`).join('')
+  $('#priceRows').innerHTML = c.lines.map(l => `<div class="prow"><div><b>${esc(l.name)}</b><small>${sub(l)}</small></div>
+    <span class="pin">₹<input type="number" min="0" step="any" inputmode="decimal" data-pk="${esc(priceKey(l))}" value="${S.prices[priceKey(l)] || ''}" aria-label="${esc(l.name)} price per ${PRICE_UNIT[l.b] || l.b}">/${PRICE_UNIT[l.b] || l.b}</span></div>`).join('')
     || '<p class="muted small">Add dishes to list their ingredients here.</p>';
 }
 function renderResults() {
@@ -315,30 +486,55 @@ function renderResults() {
     : `<div class="res-total"><span>Combined for <b>${totalsLine(parts)}</b></span><span><b>${total.length}</b> items</span></div>` +
       [...new Set(total.map(l => l.cat))].map(c => {
         const ls = total.filter(l => l.cat === c);
-        return `<div class="res-group"><p class="cat">${esc(CAT_LABEL[c] || c)}<span>${ls.length}</span></p><ul class="lines">${ls.map(row).join('')}</ul></div>`;
+        return `<div class="res-group"><p class="cat">${esc(c)}<span>${ls.length}</span></p><ul class="lines">${ls.map(row).join('')}</ul></div>`;
       }).join('');
 }
 
 function renderDishes() {
-  $('#dishList').innerHTML = S.dishes.map((d, i) => `<div class="dish" style="animation-delay:${i * 40}ms"><div class="item-title"><h3>${esc(d.name)}</h3>${badge(d.cat)}</div>
-    <div class="meta">Base ${d.baseQty} ${d.unit} · ${d.ings.length} ingredients</div>
-    <div class="acts"><button data-act="edit" data-id="${esc(d.id)}" class="btn-outline sm">Edit Recipe</button>
-    <button data-act="del" data-id="${esc(d.id)}" class="btn-ghost btn-danger sm">Delete</button></div></div>`).join('')
-    || '<div class="empty"><b>No dishes yet</b>Tap “+ Add New Dish” to create your first recipe.</div>';
+  const q = ($('#dishSearch').value || '').trim().toLowerCase();
+  const hits = d => d.ings.filter(i => q && (i.name.toLowerCase().includes(q) || (i.itemCode || '').toLowerCase().includes(q)));
+  const list = S.dishes.filter(d => !q || d.name.toLowerCase().includes(q) || hits(d).length);
+  $('#dishList').innerHTML = list.map((d, i) => `<div class="dish" style="animation-delay:${i * 40}ms"><div class="item-title"><h3>${esc(d.name)}</h3>${badge(d.cat)}</div>
+    <div class="meta"><span class="badge cnt">${d.ings.length} ${esc(t('ingredients'))}</span>${d.equipmentBom?.length ? ` <span class="badge cnt">${d.equipmentBom.length} equipment</span>` : ''} Base ${d.baseQty} ${d.unit}</div>
+    ${hits(d).length ? `<div class="meta">Match: ${hits(d).map(i => esc(i.name) + (i.itemCode ? ` [${esc(i.itemCode)}]` : '')).join(', ')}</div>` : ''}
+    <div class="acts"><button data-act="edit" data-id="${esc(d.id)}" class="btn-outline sm">${esc(t('Edit Recipe'))}</button>
+    <button data-act="del" data-id="${esc(d.id)}" class="btn-ghost btn-danger sm">${esc(t('Delete'))}</button></div></div>`).join('')
+    || (q ? '<div class="empty"><b>No match</b>Try another dish, ingredient or item code.</div>' : '<div class="empty"><b>No dishes yet</b>Tap “+ Add New Dish” to create your first recipe.</div>');
 }
 
 function renderOrders() {
   $('#orderList').innerHTML = S.orders.map((o, i) => `<div class="dish" style="animation-delay:${i * 40}ms"><p class="eyebrow">${esc(o.date || 'No date')}</p><h3>${esc(o.event || 'Untitled')}</h3>
     <div class="meta">${esc(o.venue || 'Venue TBC')} · ${o.items.length} dishes</div>
-    <div class="acts"><button data-act="load" data-id="${esc(o.id)}" class="btn-outline sm">Open Order</button>
-    <button data-act="del" data-id="${esc(o.id)}" class="btn-ghost btn-danger sm">Delete</button></div></div>`).join('')
+    <div class="acts"><button data-act="load" data-id="${esc(o.id)}" class="btn-outline sm">${esc(t('Open Order'))}</button>
+    <button data-act="del" data-id="${esc(o.id)}" class="btn-ghost btn-danger sm">${esc(t('Delete'))}</button></div></div>`).join('')
     || '<div class="empty"><b>No saved orders yet</b>Use “Save Order” on the Order tab.</div>';
 }
 
+function renderVendors() {
+  $('#vendorFields').innerHTML = [...ICATS, STAFF_LEAD].map(c => {
+    const vs = S.vendorList.filter(v => v.cat === c), on = vs.filter(v => v.active !== false).length;
+    return `<div class="vcat"><p class="cat">${esc(c)}<span>${vs.length ? `${on} of ${vs.length} on` : ''}</span></p>${vs.map(v => `<div class="vedit" data-id="${esc(v.id)}">
+      <input data-v="name" value="${esc(v.name)}" placeholder="Name / shop" aria-label="Vendor name">
+      <input data-v="phone" type="tel" inputmode="tel" value="${esc(v.phone)}" placeholder="WhatsApp number" aria-label="WhatsApp number">
+      <label class="tog"><input type="checkbox" data-v="active" ${v.active !== false ? 'checked' : ''}><span>${esc(t('Active'))}</span></label>
+      <label class="tog"><input type="checkbox" data-v="isBackup" ${v.isBackup ? 'checked' : ''}><span>${esc(t('Backup'))}</span></label>
+      <button type="button" class="rm" data-act="rm" aria-label="Remove vendor">✕</button></div>`).join('')}
+      <button type="button" class="btn-ghost sm" data-add="${esc(c)}">${esc(t('+ Add vendor'))}</button></div>`;
+  }).join('');
+}
+function renderStaffDir() {
+  $('#staffDir').innerHTML = S.staff.map(x => `<div class="vedit sedit" data-id="${esc(x.id)}">
+    <input data-s="name" value="${esc(x.name)}" placeholder="Name" aria-label="Staff name">
+    <input data-s="phone" type="tel" inputmode="tel" value="${esc(x.phone)}" placeholder="WhatsApp number" aria-label="WhatsApp number">
+    <select data-s="role" aria-label="Role">${opts(ROLES, x.role)}</select>
+    <button type="button" class="rm" data-act="rm" aria-label="Remove staff member">✕</button></div>`).join('') || '<p class="muted small">No staff added yet.</p>';
+}
 function renderAll() {
-  renderOrder(); renderDishes(); renderOrders(); $('#biz').value = S.biz;
-  $('#vendorFields').innerHTML = VENDOR_FIELDS.map(([k, label]) =>
-    `<label>${label}<input type="tel" inputmode="tel" data-v="${k}" value="${esc(S.vendors[k])}" placeholder="WhatsApp number"></label>`).join('');
+  renderOrder(); renderDishes(); renderOrders(); renderVendors(); renderStaffDir();
+  $('#biz').value = S.biz; $('#myPhone').value = S.myPhone || '';
+  $('#helpVideo').innerHTML = HELP_VIDEO
+    ? `<div class="video"><iframe src="${esc(HELP_VIDEO)}" title="Walkthrough video" allow="encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>`
+    : `<p class="muted">${esc(t('Video coming soon.'))}</p>`;
 }
 
 /* ---- dish editor ---- */
@@ -347,24 +543,34 @@ function openDish(d) {
   $('#dlgTitle').textContent = d ? 'Edit Dish' : 'Add New Dish';
   $('#dName').value = editing.name; $('#dCat').innerHTML = opts(CATS, editing.cat);
   $('#dUnit').value = editing.unit; $('#dBase').value = editing.baseQty;
-  renderIngRows();
+  editing.equipmentBom ||= [];
+  renderIngRows(); renderEqRows();
   $('#dishDlg').showModal();
 }
 function renderIngRows() {
   $('#ingRows').innerHTML = editing.ings.map((g, i) => `<div class="ingrow" data-i="${i}">
     <input data-f="name" value="${esc(g.name)}" placeholder="Ingredient" aria-label="Ingredient name">
+    <input data-f="itemCode" value="${esc(g.itemCode)}" placeholder="Code" aria-label="Item code (optional)">
     <select data-f="cat" aria-label="Ingredient category">${opts(ICATS, g.cat)}</select>
     <input data-f="qty" type="number" min="0" step="any" inputmode="decimal" value="${g.qty}" aria-label="Quantity">
     <select data-f="unit" aria-label="Unit">${opts(UNITS, g.unit)}</select>
     <input data-f="note" value="${esc(g.note)}" placeholder="Prep note (optional)" aria-label="Prep note">
     <button type="button" data-act="rm" aria-label="Remove ingredient">✕</button></div>`).join('');
+  $('#ingCount').textContent = `${editing.ings.length} ${t('ingredients')}`;
+}
+function renderEqRows() {
+  $('#eqRows').innerHTML = editing.equipmentBom.map((e, i) => `<div class="ingrow eqrow" data-i="${i}">
+    <input data-e="itemName" value="${esc(e.itemName)}" placeholder="Item, e.g. Serving ladle" aria-label="Equipment item">
+    <select data-e="category" aria-label="Type">${EQUIP_TYPES.map(ty => `<option value="${ty}"${ty === e.category ? ' selected' : ''}>${EQ_LABEL[ty]}</option>`).join('')}</select>
+    <input data-e="qtyPerBase" type="number" min="0" step="any" inputmode="decimal" value="${e.qtyPerBase}" aria-label="Quantity for the base quantity">
+    <input data-e="backupCount" type="number" min="0" step="1" inputmode="numeric" value="${e.backupCount}" aria-label="Backup units">
+    <input data-e="notes" value="${esc(e.notes)}" placeholder="Notes (optional)" aria-label="Notes">
+    <button type="button" data-act="rm" aria-label="Remove equipment">✕</button></div>`).join('') || '<p class="muted small">No equipment for this dish yet.</p>';
 }
 
 /* ---- PDF + WhatsApp ---- */
 const pdfName = () => `prep-${(S.cur.event || 'order').replace(/[^\w]+/g, '-').toLowerCase()}-${S.cur.date || ''}.pdf`;
-function buildPdf() {
-  const { parts, total } = compute(S.cur, S.dishes);
-  if (!parts.length) { alert('Add at least one dish with a quantity first.'); return null; }
+function pdfStart(kind, parts) {
   if (!window.jspdf) { alert('PDF library not loaded yet. Open the app once while online, then it works offline.'); return null; }
   const o = S.cur, doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
   // White-and-gold editorial sheet
@@ -382,7 +588,7 @@ function buildPdf() {
   doc.setFont('times', 'bold'); doc.setFontSize(22); doc.setTextColor(...INK);
   doc.text(S.biz || "Abu's Kitchen", W / 2, 25, { align: 'center' });
   doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...GOLD); doc.setCharSpace(2);
-  doc.text('KITCHEN PREP SHEET', W / 2, 31, { align: 'center' }); doc.setCharSpace(0);
+  doc.text(kind, W / 2, 31, { align: 'center' }); doc.setCharSpace(0);
   doc.setFont('times', 'italic'); doc.setFontSize(15); doc.setTextColor(...INK);
   doc.text(o.event || 'Event', W / 2, 40, { align: 'center' });
   rule(45, 0.2);
@@ -394,6 +600,34 @@ function buildPdf() {
     doc.setFontSize(9.5); doc.setTextColor(...INK); doc.text(doc.splitTextToSize(v, cw - 4)[0], x, 56.5, { align: 'center' });
   });
   rule(60, 0.2);
+  return { doc, table, section, rule, SAND, GOLD };
+}
+function pdfFinish(doc) {
+  const o = S.cur, W = 210, SAND = [120, 112, 100], pages = doc.getNumberOfPages();
+  for (let i = 1; i <= pages; i++) {
+    doc.setPage(i); doc.setDrawColor(184, 145, 42); doc.setLineWidth(0.2); doc.line(14, 285, W - 14, 285);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...SAND);
+    doc.text(`${S.biz || "Abu's Kitchen"}  ·  ${o.event || 'Event'}`, 14, 290);
+    doc.text(`Page ${i} of ${pages}`, W - 14, 290, { align: 'right' });
+  }
+  return doc;
+}
+function buildEquipPdf() {
+  const { parts, equip } = compute(S.cur, S.dishes);
+  if (!equip.length) { alert('No equipment on this menu yet. Add it to your recipes on the Dishes tab.'); return null; }
+  const P = pdfStart('EQUIPMENT & DISPOSABLES', parts); if (!P) return null;
+  const { doc, table, section, SAND } = P;
+  section('Checklist: pack, tick when sent, count when back', 70);
+  doc.autoTable({ ...table, startY: 75, head: [['Item', 'Type', 'Need', 'Backup', 'Total', 'Sent', 'Back', 'Notes']],
+    body: equip.map(e => [e.itemName, EQ_LABEL[e.category], e.need, e.backup || '-', e.total, '', e.category === 'disposable' ? '-' : '', e.notes]),
+    columnStyles: { 1: { textColor: SAND }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right', fontStyle: 'bold' }, 5: { cellWidth: 14 }, 6: { cellWidth: 14 }, 7: { textColor: SAND, fontStyle: 'italic' } } });
+  return pdfFinish(doc);
+}
+function buildPdf() {
+  const { parts, total } = compute(S.cur, S.dishes);
+  if (!parts.length) { alert('Add at least one dish with a quantity first.'); return null; }
+  const P = pdfStart('KITCHEN PREP SHEET', parts); if (!P) return null;
+  const { doc, table, section, rule, SAND, GOLD } = P;
 
   section('A.  Dish-wise breakdown', 70);
   let y = 76;
@@ -407,17 +641,10 @@ function buildPdf() {
   rule(12, 1.2); rule(13.6, 0.2);
   section('B.  Consolidated market / kirana list', 24);
   doc.autoTable({ ...table, startY: 29, head: [['', 'Ingredient', 'Category', 'Total qty']],
-    body: total.map(l => ['', l.name, CAT_LABEL[l.cat] || l.cat, fmt(l.q, l.b)]),
+    body: total.map(l => ['', l.name + (l.itemCode ? `  [${l.itemCode}]` : ''), l.cat, fmt(l.q, l.b)]),
     columnStyles: { 0: { cellWidth: 10 }, 2: { textColor: SAND }, 3: { halign: 'right', fontStyle: 'bold' } },
     didDrawCell: d => { if (d.section === 'body' && d.column.index === 0) { doc.setDrawColor(...GOLD); doc.setLineWidth(0.35); doc.roundedRect(d.cell.x + 3, d.cell.y + d.cell.height / 2 - 2, 4, 4, 0.6, 0.6); } } });
-  const pages = doc.getNumberOfPages();
-  for (let i = 1; i <= pages; i++) {
-    doc.setPage(i); rule(285, 0.2);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...SAND);
-    doc.text(`${S.biz || "Abu's Kitchen"}  ·  ${o.event || 'Event'}`, 14, 290);
-    doc.text(`Page ${i} of ${pages}`, W - 14, 290, { align: 'right' });
-  }
-  return doc;
+  return pdfFinish(doc);
 }
 function summary() {
   const o = S.cur, { parts, total } = compute(o, S.dishes);
@@ -445,7 +672,7 @@ async function sendWhatsApp() {
 
 /* ---- backup ---- */
 function exportBackup() {
-  const blob = new Blob([JSON.stringify({ app: 'caterprep-goa', version: 1, biz: S.biz, vendors: S.vendors, prices: S.prices, dishes: S.dishes, orders: S.orders }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ app: 'caterprep-goa', version: 2, biz: S.biz, myPhone: S.myPhone, vendorList: S.vendorList, staff: S.staff, prices: S.prices, dishes: S.dishes, orders: S.orders }, null, 2)], { type: 'application/json' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `abus-kitchen-backup-${new Date().toISOString().slice(0, 10)}.json` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -462,14 +689,99 @@ async function importBackup(file) {
   const merge = (into, list) => list.forEach(x => { const i = into.findIndex(y => y.id === x.id); i >= 0 ? (into[i] = x) : into.push(x); });
   merge(S.dishes, dishes); merge(S.orders, orders);
   if (data.biz) S.biz = String(data.biz);
-  if (data.vendors && typeof data.vendors === 'object') for (const [k] of VENDOR_FIELDS) if (typeof data.vendors[k] === 'string') S.vendors[k] = data.vendors[k];
+  const str = v => typeof v === 'string';
+  if (data.vendors && typeof data.vendors === 'object') merge(S.vendorList, vendorsFromOld(data.vendors)); // version 1 backups
+  if (Array.isArray(data.vendorList)) merge(S.vendorList, data.vendorList.filter(v => v && str(v.id) && str(v.cat))
+    .map(v => ({ id: v.id, cat: v.cat === STAFF_LEAD ? v.cat : catOf(v.cat), name: String(v.name || ''), phone: String(v.phone || ''), active: v.active !== false, isBackup: !!v.isBackup })));
+  if (Array.isArray(data.staff)) merge(S.staff, data.staff.filter(x => x && str(x.id))
+    .map(x => ({ id: x.id, name: String(x.name || ''), phone: String(x.phone || ''), role: ROLES.includes(x.role) ? x.role : ROLES[0] })));
+  if (str(data.myPhone) && !S.myPhone) S.myPhone = data.myPhone;
+  migrate();
   if (data.prices && typeof data.prices === 'object') for (const [k, v] of Object.entries(data.prices)) if (+v > 0) S.prices[k] = +v;
   save(); renderAll(); alert('Backup imported.');
+}
+
+/* ---- vendor quote screen (opened from a #quote= link on the vendor's phone) ---- */
+function renderVendorQuote(req) {
+  document.body.classList.add('vendor-mode');
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.id === 'tab-vendor'));
+  $('#actionbar').hidden = true;
+  const unit = b => PRICE_UNIT[b] || b;
+  $('#tab-vendor').innerHTML = `<div class="page-head"><div><p class="eyebrow">${esc(t('Quote request'))}</p><h1>${esc(req.biz || 'Caterer')}</h1>
+    <p class="muted small">${esc(req.ev || 'Event')} · ${esc(fmtDate(req.date))}${req.venue ? ' · ' + esc(req.venue) : ''} · <b>${esc(req.key)}</b></p></div></div>
+    <div class="card"><label>${esc(t('Your name / shop'))}<input id="qBy" autocomplete="organization"></label>
+    <p class="muted small mt">Enter your rate for each item. If you will send something else, choose <b>${esc(t('replaced'))}</b> and write what.</p>
+    <div id="qRows">${req.items.map(([n, code, q, b], i) => `<div class="qrow st-matched" data-i="${i}">
+      <div class="qname"><b>${esc(n)}${code ? ` <small>[${esc(code)}]</small>` : ''}</b><small>${fmt(q, b)}</small></div>
+      <span class="pin">₹<input type="number" min="0" step="any" inputmode="decimal" data-q="rate" aria-label="${esc(n)} ${esc(t('Rate ₹'))} / ${unit(b)}">/${unit(b)}</span>
+      <select data-q="st" aria-label="${esc(n)} status">${STATUSES.map(x => `<option value="${x}">${esc(cap(t(x)))}</option>`).join('')}</select>
+      <b class="qsub">—</b>
+      <input data-q="note" placeholder="${esc(t('Replacement note'))}" aria-label="${esc(n)} ${esc(t('Replacement note'))}" hidden></div>`).join('')}</div>
+    <div class="res-total mt"><span>${esc(t('Total'))}</span><b id="qTotal">₹0</b></div>
+    <button id="qSend" type="button" class="btn-cta mt">${esc(t('Send quote on WhatsApp'))}</button></div>`;
+  const rows = () => [...document.querySelectorAll('.qrow')].map(el => {
+    const [n, , q, b] = req.items[+el.dataset.i], v = f => el.querySelector(`[data-q=${f}]`).value;
+    return { el, n, q, b, rate: +v('rate') || 0, st: v('st'), note: v('note') };
+  });
+  const sub = r => (r.st === 'unavailable' ? 0 : lineAmount(r.rate, r.q, r.b));
+  const update = () => {
+    const rs = rows();
+    rs.forEach(r => {
+      r.el.className = `qrow st-${r.st}`; r.el.querySelector('[data-q=note]').hidden = r.st === 'matched';
+      r.el.querySelector('.qsub').textContent = r.st !== 'unavailable' && r.rate ? rupees(sub(r)) : '—';
+    });
+    $('#qTotal').textContent = rupees(rs.reduce((s, r) => s + sub(r), 0));
+  };
+  $('#qRows').addEventListener('input', update);
+  $('#qRows').addEventListener('change', update);
+  $('#qSend').onclick = () => {
+    const rs = rows(), by = $('#qBy').value.trim();
+    if (!by) { $('#qBy').focus(); return alert('Please enter your name or shop name.'); }
+    if (rs.some(r => r.st !== 'unavailable' && !r.rate) && !confirm('Some items have no rate. Send anyway?')) return;
+    const link = `${location.origin}${location.pathname}#reply=${b64e(quoteReply(req, by, rs))}`;
+    const lines = [`*QUOTE - ${by}*`, `For: ${req.biz || 'Caterer'} · ${req.ev || 'Event'} · ${fmtDate(req.date)}`, ''];
+    rs.forEach(r => lines.push(r.st === 'unavailable' ? `• ${r.n}: NOT AVAILABLE`
+      : `• ${r.n}: ₹${r.rate}/${unit(r.b)} = ${rupees(sub(r))}${r.st === 'replaced' ? ` (REPLACED: ${r.note || 'see note'})` : ''}`));
+    lines.push('', `*Total: ${rupees(rs.reduce((s, r) => s + sub(r), 0))}*`, '', 'Tap to add this quote to the caterer\'s app:', link);
+    openWa(req.ph, lines.join('\n'));
+  };
+}
+// Applies a vendor's reply (link or whole pasted message) to the matching event on this phone.
+function applyReplyText(text) {
+  const rep = parseLink(text);
+  if (!rep) return alert('No vendor reply link found. Paste the whole WhatsApp message from the vendor.');
+  const targets = [S.cur, ...S.orders].filter(x => x.id === rep.id);
+  if (!targets.length) return alert('This reply is for an event that is not on this phone.');
+  const bad = rep.items.filter(i => i[3] !== 'matched').length;
+  if (!confirm(`Add the quote from ${rep.by || 'the vendor'} to "${targets[0].event || 'event'}" (${rep.key})?\n${rep.items.length} items${bad ? `, ${bad} replaced or unavailable` : ''}.`)) return;
+  const at = new Date().toTimeString().slice(0, 5);
+  targets.forEach(o => applyReply(o, rep, at));
+  save(); renderOrder(); renderOrders();
+  if (S.cur.id !== rep.id) alert('Added to the saved order. Open it from Saved to see the new costing.');
+}
+function loadDemo() {
+  if (!confirm('Load the sample wedding? It replaces the order on screen (your saved orders are kept).')) return;
+  SAMPLE.forEach(d => { if (!dishById(d.id)) S.dishes.push(structuredClone(d)); });
+  const day = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
+  S.cur = { ...blankOrder(), event: 'Fernandes Wedding (demo)', date: day, venue: 'Verna', time: '05:00', guests: 500, lastGuests: 500,
+    deliverBy: '06:30', deliverTo: 'Prep kitchen, Margao', reportAt: '15:30', dress: 'Black trousers, white shirt', staffCost: 30000, otherCost: 8000, profit: 30,
+    items: [['biryani', 500], ['xacuti', 500], ['chicken65', 500], ['gulabjamun', 500], ['hydgravy', 20]].map(([dishId, qty]) => ({ dishId, qty })),
+    adjust: [{ role: 'Waiters', delta: 4, reason: 'Separate VIP counter', at: '' }] };
+  save(); renderAll(); document.querySelector('[data-tab=order]').click();
 }
 
 /* ---- wire up ---- */
 function initUI() {
   load();
+  try { lang = localStorage.getItem('ak.lang') || 'en'; } catch { lang = 'en'; }
+  if (!LANGS.includes(lang)) lang = 'en';
+  applyLang();
+  $('#lang').addEventListener('change', e => {
+    lang = e.target.value; try { localStorage.setItem('ak.lang', lang); } catch { /* language just won't be remembered */ }
+    applyLang(); renderAll();
+    const req = document.body.classList.contains('vendor-mode') && parseLink(location.hash);
+    if (req) renderVendorQuote(req);
+  });
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
     document.querySelectorAll('.tabs button, .tab').forEach(x => x.classList.remove('active'));
     b.classList.add('active'); $('#tab-' + b.dataset.tab).classList.add('active');
@@ -493,20 +805,77 @@ function initUI() {
   });
   $('#dispatch').addEventListener('click', e => {
     const b = e.target.closest('button[data-key]'); if (!b) return;
-    const m = dispatchList(S.cur, S.dishes, S.vendors, S.biz).find(x => x.key === b.dataset.key); if (!m) return;
+    const m = dispatchList(S.cur, S.dishes, S.vendorList, S.biz, S.staff).find(x => x.key === b.dataset.key); if (!m) return;
+    if (b.dataset.act === 'copy') return copyText(m.text, b);
+    if (b.dataset.act === 'quote') {
+      if (!waPhone(S.myPhone) && !confirm('Add your WhatsApp number in Settings so the vendor\'s quote comes straight back to you.\n\nSend the quote link anyway?')) return;
+      const link = `${location.origin}${location.pathname}#quote=${b64e(quoteRequest(S.cur, m, S.biz, S.myPhone))}`;
+      return openWa(m.phone, [`*QUOTE REQUEST - ${String(S.biz || "Abu's Kitchen").toUpperCase()}*`, `${S.cur.event || 'Event'} · ${fmtDate(S.cur.date)}`, `${m.count} items (${m.key})`, '',
+        'Please open this link, fill in your rates and tap Send:', link].join('\n'));
+    }
     const sent = (S.cur.sent ||= {});
     if (sent[m.key] && !confirm(`${m.key} was already sent at ${sent[m.key]}. Send again?`)) return;
-    const url = `https://wa.me/${m.phone}?text=` + encodeURIComponent(m.text);
-    if (!window.open(url, '_blank')) location.href = url;
+    openWa(m.phone, m.text);
     sent[m.key] = new Date().toTimeString().slice(0, 5); save(); renderOps();
   });
+  $('#pasteReply').onclick = () => { const txt = prompt('Paste the vendor\'s whole WhatsApp quote message here:'); if (txt) applyReplyText(txt); };
   $('#costInputs').addEventListener('input', e => { const k = e.target.dataset.c; if (k) { S.cur[k] = e.target.value; save(); renderCost(false); } });
   $('#priceRows').addEventListener('input', e => {
     const k = e.target.dataset.pk; if (!k) return;
     const v = +e.target.value; if (v > 0) S.prices[k] = v; else delete S.prices[k];
     save(); renderCost(false);
   });
-  $('#vendorFields').addEventListener('input', e => { const k = e.target.dataset.v; if (k) { S.vendors[k] = e.target.value.trim(); save(); renderOps(); } });
+  // Settings: vendors (several per category, on/off, backup) and the staff directory
+  const vendorOf = el => S.vendorList.find(v => v.id === el.closest('.vedit')?.dataset.id);
+  $('#vendorFields').addEventListener('input', e => { const k = e.target.dataset.v, v = vendorOf(e.target); if (v && (k === 'name' || k === 'phone')) { v[k] = e.target.value; save(); renderOps(); } });
+  $('#vendorFields').addEventListener('change', e => { const k = e.target.dataset.v, v = vendorOf(e.target); if (v && e.target.type === 'checkbox') { v[k] = e.target.checked; save(); renderVendors(); renderOps(); } });
+  $('#vendorFields').addEventListener('click', e => {
+    const add = e.target.closest('[data-add]');
+    if (add) {
+      const v = { id: uid(), cat: add.dataset.add, name: '', phone: '', active: true, isBackup: S.vendorList.some(x => x.cat === add.dataset.add) };
+      S.vendorList.push(v); save(); renderVendors(); $(`#vendorFields [data-id="${v.id}"] input`).focus(); return;
+    }
+    if (e.target.closest('[data-act=rm]')) { const v = vendorOf(e.target); if (v && confirm(`Remove ${v.name || 'this vendor'}?`)) { S.vendorList = S.vendorList.filter(x => x !== v); save(); renderVendors(); renderOps(); } }
+  });
+  const staffOf = el => S.staff.find(x => x.id === el.closest('.sedit')?.dataset.id);
+  $('#staffDir').addEventListener('input', e => { const k = e.target.dataset.s, x = staffOf(e.target); if (x && k) { x[k] = e.target.value; save(); renderOps(); } });
+  $('#staffDir').addEventListener('click', e => {
+    if (!e.target.closest('[data-act=rm]')) return;
+    const x = staffOf(e.target); if (x && confirm(`Remove ${x.name || 'this staff member'}?`)) { S.staff = S.staff.filter(y => y !== x); save(); renderStaffDir(); renderOps(); }
+  });
+  $('#addStaff').onclick = () => { S.staff.push({ id: uid(), name: '', phone: '', role: ROLES[0] }); save(); renderStaffDir(); renderOps(); $('#staffDir .sedit:last-child input').focus(); };
+  $('#myPhone').addEventListener('input', e => { S.myPhone = e.target.value.trim(); save(); });
+  // Crew changes (logged with a reason) and duty assignments
+  $('#adjAdd').onclick = () => {
+    const delta = Math.round(+$('#adjDelta').value || 0); if (!delta) return alert('Enter how many to add (e.g. 5) or remove (e.g. -2).');
+    (S.cur.adjust ||= []).push({ role: $('#adjRole').value, delta, reason: $('#adjReason').value.trim(), at: new Date().toTimeString().slice(0, 5) });
+    $('#adjReason').value = ''; save(); renderOps();
+  };
+  $('#adjLog').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) { S.cur.adjust.splice(+b.dataset.i, 1); save(); renderOps(); } });
+  $('#dutyAdd').onclick = () => {
+    if (!$('#dutyStaff').value) return alert('Add your staff in Settings first.');
+    (S.cur.duty ||= []).push({ staffId: $('#dutyStaff').value, phase: $('#dutyPhase').value, task: $('#dutyTask').value.trim() });
+    $('#dutyTask').value = ''; save(); renderOps();
+  };
+  $('#dutyList').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.wa != null) {
+      const d = S.cur.duty[+b.dataset.wa], x = S.staff.find(y => y.id === d.staffId), o = S.cur;
+      const lines = [`Hi ${x.name}, your duty for *${o.event || 'the event'}*:`, `📅 ${fmtDate(o.date)}  📍 ${o.venue || '-'}`, `*${cap(d.phase)}*${d.task ? `: ${d.task}` : ''}`];
+      if (o.reportAt) lines.push(`⏰ Reporting ${o.reportAt} sharp`);
+      if (o.dress) lines.push(`👔 ${o.dress}`);
+      return openWa(waPhone(x.phone), [...lines, '', '_Please reply OK to confirm._'].join('\n'));
+    }
+    S.cur.duty.splice(+b.dataset.i, 1); save(); renderOps();
+  });
+  // Equipment PDF and the post-event return check
+  $('#equipPdf').onclick = () => { const doc = buildEquipPdf(); if (doc) doc.save(pdfName().replace(/^prep-/, 'equipment-')); };
+  $('#reconRows').addEventListener('input', e => {
+    const f = e.target.dataset.r, k = e.target.closest('.rrow')?.dataset.k; if (!f || !k) return;
+    ((S.cur.recon ||= {})[k] ||= {})[f] = e.target.value; save(); renderRecon(false);
+  });
+  $('#dishSearch').addEventListener('input', renderDishes);
+  $('#demoBtn').onclick = loadDemo;
   document.addEventListener('click', e => { const a = e.target.closest('[data-goto]'); if (a) { e.preventDefault(); document.querySelector(`[data-tab=${a.dataset.goto}]`).click(); } });
 
   $('#addDish').onclick = () => {
@@ -559,11 +928,21 @@ function initUI() {
     editing.ings.splice(+e.target.closest('.ingrow').dataset.i, 1); renderIngRows();
   });
   $('#addIng').onclick = () => { editing.ings.push(ing('', 'Produce', 1, 'kg')); renderIngRows(); $('#ingRows .ingrow:last-child input').focus(); };
+  $('#eqRows').addEventListener('input', e => {
+    const f = e.target.dataset.e; if (!f) return;
+    editing.equipmentBom[+e.target.closest('.eqrow').dataset.i][f] = f === 'qtyPerBase' || f === 'backupCount' ? Math.max(0, +e.target.value || 0) : e.target.value;
+  });
+  $('#eqRows').addEventListener('click', e => {
+    if (e.target.dataset.act !== 'rm') return;
+    editing.equipmentBom.splice(+e.target.closest('.eqrow').dataset.i, 1); renderEqRows();
+  });
+  $('#addEq').onclick = () => { editing.equipmentBom.push(eq('', 'utensil', 1, 0)); renderEqRows(); $('#eqRows .eqrow:last-child input').focus(); };
   $('#cancelDish').onclick = () => $('#dishDlg').close();
   $('#dishForm').addEventListener('submit', e => {
     e.preventDefault();
     Object.assign(editing, { name: $('#dName').value.trim(), cat: $('#dCat').value, unit: $('#dUnit').value, baseQty: +$('#dBase').value });
     editing.ings = editing.ings.filter(i => i.name.trim());
+    editing.equipmentBom = editing.equipmentBom.filter(x => String(x.itemName).trim());
     if (!editing.name || !(editing.baseQty > 0)) return alert('Enter a dish name and a base quantity above 0.');
     if (!editing.ings.length) return alert('Add at least one ingredient.');
     const i = S.dishes.findIndex(d => d.id === editing.id);
@@ -591,6 +970,10 @@ function initUI() {
   }
 
   renderAll();
+  // Links opened from WhatsApp: a vendor filling in a quote, or the caterer receiving the vendor's reply.
+  const link = parseLink(location.hash);
+  if (link?.t === 'q') renderVendorQuote(link);
+  else if (link?.t === 'r') { const h = location.hash; history.replaceState(null, '', location.pathname); setTimeout(() => applyReplyText(h), 0); }
 }
 
 if (typeof document !== 'undefined') initUI();

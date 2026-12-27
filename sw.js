@@ -1,6 +1,6 @@
 // Bump CACHE when you deploy changes so old files are cleared.
-const CACHE = 'abus-kitchen-v16';
-const LOCAL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.json', 'icons/monogram-128.png', 'icons/favicon-64.png', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
+const CACHE = 'abus-kitchen-v17';
+const LOCAL = ['./', 'index.html', 'styles.css', 'app.js', 'i18n.js', 'manifest.json', 'icons/monogram-128.png', 'icons/favicon-64.png', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 const CDN = [
   'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js',
   'https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js',

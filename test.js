@@ -1,6 +1,6 @@
 // Run: node test.js  (checks scaling, unit conversion, consolidation)
 const assert = require('assert');
-const { fmt, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, SAMPLE } = require('./app.js');
+const { fmt, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, SAMPLE } = require('./app.js');
 
 assert.equal(fmt(1500, 'g'), '1.5 kg');
 assert.equal(fmt(2000, 'ml'), '2 L');
@@ -16,7 +16,8 @@ assert.equal(fmt(t('Onions').q, t('Onions').b), '10 kg');          // 3*2 + 2*2
 assert.equal(fmt(t('Refined Oil').q, t('Refined Oil').b), '2.5 L'); // 750ml*2 + 500ml*2
 assert.equal(fmt(t('Curd').q, t('Curd').b), '4 kg');               // 1.5kg*2 + 500g*2 (kg + g merged)
 assert.equal(total.filter(l => l.name === 'Onions').length, 1);
-assert.equal(total[0].cat, 'Produce');
+assert.equal(total[0].cat, 'Bhaji / Kachha Masala');
+assert.equal(catOf('Grocery'), 'Ration'); assert.equal(catOf('Meat & Seafood'), 'Meat & Seafood');
 assert.equal(totalsLine(parts), '100 plates + 10 kg');
 assert.equal(prepWeight([{ q: 1500, b: 'g' }, { q: 500, b: 'g' }, { q: 750, b: 'ml' }, { q: 3, b: 'pcs' }]), '2 kg + 750 ml');
 assert.equal(prepWeight([]), '—');
@@ -34,22 +35,57 @@ assert.equal(waPhone('+91-98765-43210'), '919876543210');
 assert.equal(waPhone('098765 43210'), '919876543210');
 assert.equal(waPhone('123'), '');
 
-// One message per vendor; Grocery + Spices share a number -> one kirana message
-const ev = { date: '2026-11-18', venue: 'Verna', deliverTo: 'Prep kitchen, Margao', deliverBy: '06:30', guests: 600, reportAt: '15:30', dress: 'White shirt',
-  items: [{ dishId: 'biryani', qty: 600 }] };
-const msgs = dispatchList(ev, SAMPLE, { Produce: '9876543210', Grocery: '9000000001', Spices: '9000000001', Staff: '9111111111' }, "Abu's Kitchen");
+// One message per vendor; Sukha Masala + Ration share a number -> one kirana message
+const ev = { id: 'ev1', event: 'Fernandes Wedding', date: '2026-11-18', venue: 'Verna', deliverTo: 'Prep kitchen, Margao', deliverBy: '06:30', guests: 600, reportAt: '15:30', dress: 'White shirt',
+  items: [{ dishId: 'biryani', qty: 600 }], adjust: [{ role: 'Waiters', delta: 5, reason: 'VIP section' }], duty: [{ staffId: 's1', phase: 'prep', task: 'Cut onions' }] };
+const V = (cat, phone, extra = {}) => ({ id: cat + phone, cat, name: 'V', phone, active: true, isBackup: false, ...extra });
+const vendors = [V('Bhaji / Kachha Masala', '9876543210'), V('Sukha Masala', '9000000001'), V('Ration', '9000000001'), V('Staff lead', '9111111111'),
+  V('Meat & Seafood', '9222222222', { active: false }), V('Meat & Seafood', '9333333333', { isBackup: true, name: 'Backup butcher' })];
+const msgs = dispatchList(ev, SAMPLE, vendors, "Abu's Kitchen", [{ id: 's1', name: 'Ramesh', role: 'Cook', phone: '' }]);
 const by = k => msgs.find(m => m.key === k);
-assert.deepEqual(msgs.map(m => m.key), ['Produce', 'Meat & Seafood', 'Grocery + Spices & Masala', 'Dairy', 'Disposables', 'Staff lead']);
-assert.equal(by('Produce').phone, '919876543210');
-assert.match(by('Produce').text, /• Onions: 36 kg/);                 // 3 kg per 50 plates x 12
-assert.match(by('Produce').text, /Deliver by:\* 06:30 sharp/);
-assert.doesNotMatch(by('Produce').text, /Chicken/);
-assert.equal(by('Meat & Seafood').phone, '', 'no number saved -> choose contact');
-assert.match(by('Grocery + Spices & Masala').text, /\*SPICES & MASALA \(600 guests\):\*/);
-assert.match(by('Disposables').text, /Plate & cup sets: 690/);
-assert.match(by('Staff lead').text, /Waiters: 19/);
+assert.deepEqual(msgs.map(m => m.key), ['Bhaji / Kachha Masala', 'Sukha Masala + Ration', 'Dairy', 'Meat & Seafood', 'Disposables & Utensils', 'Staff lead']);
+assert.equal(by('Bhaji / Kachha Masala').phone, '919876543210');
+assert.match(by('Bhaji / Kachha Masala').text, /• Onions: 36 kg/);                 // 3 kg per 50 plates x 12
+assert.match(by('Bhaji / Kachha Masala').text, /Deliver by:\* 06:30 sharp/);
+assert.doesNotMatch(by('Bhaji / Kachha Masala').text, /Chicken/);
+assert.equal(by('Meat & Seafood').phone, '919333333333', 'main vendor switched off -> backup gets it');
+assert.equal(by('Dairy').phone, '', 'no number saved -> choose contact');
+assert.match(by('Sukha Masala + Ration').text, /\*SUKHA MASALA \(600 guests\):\*/);
+assert.match(by('Disposables & Utensils').text, /Plate & cup sets: 690/);
+assert.match(by('Disposables & Utensils').text, /Foil containers: 65 pcs/);      // 5 per 50 plates x 12 + 5 backup
+assert.match(by('Staff lead').text, /Waiters: 24/);                               // 19 + 5 adjustment
+assert.match(by('Staff lead').text, /Prep: Ramesh \(Cook\) - Cut onions/);
 assert.match(by('Staff lead').text, /Reporting:\* 15:30/);
 assert.deepEqual(dispatchList({ items: [] }, SAMPLE), [], 'nothing to send for an empty order');
+assert.equal(pickVendor(vendors, 'Dairy'), null);
+
+// Equipment BOM scales per dish, adds backups, merges across dishes; returns reconcile
+const eqp = compute({ items: [{ dishId: 'biryani', qty: 120 }, { dishId: 'xacuti', qty: 50 }] }, SAMPLE).equip;
+const E = n => eqp.find(e => e.itemName === n);
+assert.deepEqual([E('Biryani deg (handi)').need, E('Biryani deg (handi)').total], [2, 2]);   // 0.5 per 50 plates x 2.4 = 1.2 -> 2
+assert.deepEqual([E('Serving ladle').need, E('Serving ladle').backup], [1 + 1, 1 + 1]);  // rounded up per dish
+assert.equal(eqp[0].category, 'utensil');
+const rc = reconcile(eqp, { 'serving ladle': { back: 3, cost: 150 }, 'biryani deg (handi)': { out: 4, back: 4 } });
+assert.equal(rc.rows.find(r => r.key === 'serving ladle').missingQty, 1);              // 4 sent, 3 back
+assert.equal(rc.loss, 150);
+assert.ok(!rc.rows.some(r => r.category === 'disposable'), 'disposables are not returned');
+
+// Crew adjustments never go below zero
+assert.deepEqual(crewCounts(staffPlan(100, 1), [{ role: 'Frymen', delta: -5 }]).find(c => c[0] === 'Frymen'), ['Frymen', 0, -5]);
+
+// Quote round trip: request link -> vendor reply link -> applied to the event estimate
+const req = quoteRequest(ev, by('Bhaji / Kachha Masala'), "Abu's Kitchen", '98765 00000');
+const reqBack = parseLink('Please fill rates: https://x.test/#quote=' + require('./app.js').b64e(req));
+assert.equal(reqBack.ph, '919876500000'); assert.equal(reqBack.items[0][0], 'Coriander Leaves');
+const rows = reqBack.items.map(([n, , q, b]) => ({ n, q, b, rate: n === 'Onions' ? 28 : 0, st: n === 'Mint Leaves' ? 'replaced' : n === 'Lemon' ? 'unavailable' : 'matched', note: n === 'Mint Leaves' ? 'Dry mint' : '' }));
+const rep = parseLink('#reply=' + require('./app.js').b64e(quoteReply(reqBack, 'Ravi Veg', rows)));
+const o2 = structuredClone(ev); applyReply(o2, rep, '10:00');
+const qs = quoteState(o2);
+assert.equal(qs.rates['onions|g'], 28);
+assert.deepEqual(qs.issues.map(i => [i.n, i.st]), [['Lemon', 'unavailable'], ['Mint Leaves', 'replaced']]);
+assert.equal(parseLink('no link here'), null);
+assert.equal(parseLink('#reply=%%%'), null);
+assert.equal(parseLink('#quote=' + require('./app.js').b64e(quoteReply(reqBack, 'x', []))), null, 'a reply is not a quote request');
 
 // Costing: ₹/kg on weight items, ₹/pc on pieces, staff + other added, profit on top of cost
 const lst = [{ name: 'Onions', b: 'g', q: 36000 }, { name: 'Oil', b: 'ml', q: 2500 }, { name: 'Eggs', b: 'pcs', q: 29.2 }, { name: 'Salt', b: 'g', q: 500 }];
@@ -62,5 +98,9 @@ assert.equal(c.perPlate, 76.9);
 assert.equal(+c.pricePerPlate.toFixed(3), 96.125);
 assert.equal(costing([], {}, {}).perPlate, 0, 'no plates -> no per-plate figure');
 assert.equal(rupees(123456.6), '₹1,23,457');
+const cq = costing(lst, { 'onions|g': 30 }, { quoted: { 'onions|g': 25 } });
+assert.equal(cq.lines[0].amount, 900); assert.equal(cq.lines[0].src, 'quote');            // vendor quote beats saved price
+assert.equal(costing(lst, {}, { foodOverride: '5000', profit: 10 }).quote, 5500);       // manual ingredient total
+assert.equal(costing(lst, {}, { foodOverride: '' }).missing, 4);
 
 console.log('all tests passed');

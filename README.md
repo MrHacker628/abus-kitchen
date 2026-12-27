@@ -6,12 +6,18 @@ A static, installable web app (PWA). There's no server: all recipes and orders a
 Live: **https://mrhacker628.github.io/abus-kitchen/**
 
 ## What it does
-- **Recipes** scaled to plates or kg, with every ingredient merged into one market list.
+- **Recipes** scaled to plates or kg, with every ingredient merged into one market list. Optional item codes; search by dish, ingredient or code.
+- **Vendor buckets:** Bhaji / Kachha Masala, Sukha Masala, Ration, Dairy, Meat & Seafood, Disposables & Utensils, Extras (Tea / Paan / Counters). Older recipes are mapped automatically.
+- **Equipment & disposables** per dish (utensils, disposables, PPE), scaled with backup units, with its own PDF and a return check after the event (missing pieces and their cost).
 - **Guest count** sets all plate-based dishes at once (dishes changed by hand keep their number).
 - **Staff & logistics** from the guest count: head cook, waiters (1 per 32), frymen (1 per 250), helpers (1 per 150), washing staff (1 per 200), tempo trips, chafing dishes, plate & cup sets (+15%), drinking water.
 - **Kitchen PDF** and WhatsApp share.
 - **Costing (private):** enter each ingredient's price once (₹/kg, ₹/L, ₹/pc) plus staff wages, other costs and your profit %. It shows the cost per plate, what to charge per plate, the quote total and your profit. Prices are saved for next orders and included in backups.
-- **Per-vendor WhatsApp:** each vendor gets only their own list, and the staff lead gets the duty roster. Save numbers in Settings; categories with the same number go as one message. "Sent" times are shown so nobody gets it twice.
+- **Per-vendor WhatsApp:** each vendor gets only their own list (Send or Copy), and the staff lead gets the duty roster. Several vendors per category with On/Off and Backup; categories with the same number go as one message. "Sent" times are shown so nobody gets it twice.
+- **Vendor quotes, no server:** "Quote" sends the vendor a link; they enter rates and mark items matched / replaced / unavailable, then send a reply link back. Opening or pasting the reply updates the costing and flags replacements.
+- **Staff directory** with duty assignments per phase (prep, cooking, serving, cleanup, segregation, washing) and crew changes logged with a reason.
+- **Languages:** English, Hindi, Marathi, Konkani, Kannada (`i18n.js`). Vendor and staff WhatsApp messages stay in English.
+- **Help tab** with a sample wedding demo. To show a walkthrough video, set `HELP_VIDEO` in `app.js` to a YouTube embed link.
 
 ## The logo
 A gold cooking pot marked with an "A" and a chef's hat, steam rising into a Goan coconut palm, with crossed spoons and a ladle.
@@ -21,7 +27,8 @@ A gold cooking pot marked with an "A" and a chef's hat, steam rising into a Goan
 ```
 index.html      page markup
 styles.css      styles
-app.js          logic + UI (sample recipes at the top)
+app.js          logic + UI (sample recipes at the top; storageAdapter is the hook for cloud sync later)
+i18n.js         UI translations
 manifest.json   app name/icons for "Install"
 sw.js           offline cache (bump CACHE on every deploy)
 icons/          icon-512/192/180 (full logo), icon-maskable-512, monogram-128 (header), favicon-64
@@ -36,7 +43,7 @@ Then open http://localhost:8765.
 
 ## Publish an update (GitHub Pages)
 1. Change the files.
-2. In `sw.js`, bump the version: `abus-kitchen-v16` → `abus-kitchen-v17`.
+2. In `sw.js`, bump the version: `abus-kitchen-v17` → `abus-kitchen-v18`.
 3. Commit and push:
    ```
    git add -A
