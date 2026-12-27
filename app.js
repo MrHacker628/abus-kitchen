@@ -328,8 +328,26 @@ function payPlan(order) {
   });
   return { total, paid, balance: Math.max(0, total - paid), sched, next: sched.find(s => !s.done) || null };
 }
+// Everything money for one event: ingredients, staff by role, tempo trips, other costs, utensil losses, bill and profit.
+// pay = saved ₹ per person for each crew role, plus ₹ per tempo trip. Hand-entered staff wages win over the role rates.
+const TRIP = 'Tempo trips';
+function moneyReport(order, dishes, prices = {}, pay = {}) {
+  const { parts, total, equip } = compute(order, dishes), qs = quoteState(order);
+  const plan = staffPlan(order.guests, parts.length);
+  const staffRows = (plan ? crewCounts(plan, order.adjust) : []).filter(([, n]) => n > 0)
+    .map(([role, n]) => { const rate = Math.max(0, +pay[role] || 0); return { role, n, rate, amt: n * rate }; });
+  const staffAuto = staffRows.reduce((s, r) => s + r.amt, 0);
+  const handStaff = order.staffCost === '' || order.staffCost == null ? null : Math.max(0, +order.staffCost || 0);
+  const trips = plan ? plan.logistics.find(([k]) => k === TRIP)[1] : 0, tripRate = Math.max(0, +pay[TRIP] || 0), transport = trips * tripRate;
+  const rc = reconcile(equip, order.recon), other = Math.max(0, +order.otherCost || 0);
+  const plates = +order.guests || Math.max(0, ...parts.filter(p => p.dish.unit === 'plates').map(p => p.qty));
+  const c = costing(total, prices, { staff: handStaff ?? staffAuto, other: other + transport + rc.loss, profit: order.profit ?? 30, plates, quoted: qs.rates, foodOverride: order.foodOverride });
+  const pp = payPlan(order), bill = pp.total || c.quote, profit = bill - c.cost;
+  return { parts, c, plates, staffRows, staffAuto, staff: handStaff ?? staffAuto, staffByHand: handStaff != null, trips, tripRate, transport, other, rc, equip, pp,
+    bill, billFromRate: pp.total > 0, profit, margin: bill ? profit / bill * 100 : 0 };
+}
 
-if (typeof module !== 'undefined') module.exports = { toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, b64e, teamRequest, teamReply, applyTeam, ICATS, SAMPLE, CATS, LIB, packageItems, payPlan };
+if (typeof module !== 'undefined') module.exports = { toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, b64e, teamRequest, teamReply, applyTeam, ICATS, SAMPLE, CATS, LIB, packageItems, payPlan, moneyReport, TRIP };
 
 /* ---------------- UI ---------------- */
 const KEY = 'caterprep.v1';
@@ -358,7 +376,7 @@ const storageAdapter = {
 const vendorsFromOld = obj => Object.entries(obj || {}).filter(([, ph]) => typeof ph === 'string' && ph.trim())
   .map(([k, ph]) => ({ id: uid(), cat: k === 'Staff' ? STAFF_LEAD : catOf(k), name: '', phone: ph.trim(), active: true, isBackup: false }));
 function migrate() {
-  S.prices ||= {}; S.staff ||= []; S.myPhone ||= '';
+  S.prices ||= {}; S.pay ||= {}; S.staff ||= []; S.myPhone ||= '';
   S.dishes.forEach(d => { d.ings.forEach(i => { i.cat = catOf(i.cat); i.itemCode ||= ''; }); d.equipmentBom ||= []; });
   if (!Array.isArray(S.vendorList)) S.vendorList = vendorsFromOld(S.vendors);
   delete S.vendors;
@@ -506,22 +524,28 @@ function renderRecon(rows) {
 // Plates to divide the cost by: the guest count, else the biggest plate dish.
 const costPlates = parts => +S.cur.guests || Math.max(0, ...parts.filter(p => p.dish.unit === 'plates').map(p => p.qty));
 function renderCost(rows = true) {
-  const { parts, total } = compute(S.cur, S.dishes), plates = costPlates(parts), o = S.cur;
+  const o = S.cur, R = moneyReport(o, S.dishes, S.prices, S.pay), { parts, c, plates } = R, total = c.lines;
   const qs = quoteState(o);
-  const c = costing(total, S.prices, { staff: o.staffCost, other: o.otherCost, profit: o.profit ?? 30, plates, quoted: qs.rates, foodOverride: o.foodOverride });
   document.querySelectorAll('#costInputs [data-c]').forEach(el => { if (el !== document.activeElement) el.value = o[el.dataset.c] ?? (el.dataset.c === 'profit' ? 30 : ''); });
+  $('#costInputs [data-c="staffCost"]').placeholder = R.staffAuto ? `Auto ${rupees(R.staffAuto)}` : 'Set rates below';
   $('#quoteWarn').innerHTML = qs.issues.length ? `<div class="warn"><b>⚠ ${qs.issues.length} item${qs.issues.length === 1 ? '' : 's'} replaced or unavailable</b><ul>${qs.issues.map(i =>
     `<li><b>${esc(i.n)}</b>: ${i.st === 'replaced' ? 'replaced' : 'not available'}${i.note ? ` (${esc(i.note)})` : ''} <small>${esc(i.by || i.key)}</small></li>`).join('')}</ul></div>` : '';
   $('#costPill').textContent = parts.length ? `Cost ${rupees(c.cost)}` : 'Private';
+  $('#ownerPdf').disabled = !parts.length;
   $('#priceMissing').textContent = c.overridden ? '· overridden' : c.missing ? `· ${c.missing} without price` : total.length ? '· all priced' : '';
   const stat = (k, v, sub = '') => `<div><small>${k}</small><b>${v}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
   $('#costSum').innerHTML = !parts.length ? '<div class="empty"><b>No menu yet</b>Add dishes to see what the event costs you.</div>'
     : `<div class="cost-sum">${stat('Ingredients', rupees(c.food), c.overridden ? 'entered by hand' : c.missing ? `${c.missing} item${c.missing === 1 ? '' : 's'} not priced` : 'all priced')}
-      ${stat('Total cost', rupees(c.cost), 'with staff & other')}
+      ${stat('Staff', rupees(R.staff), R.staffByHand ? 'entered by hand' : `${R.staffRows.reduce((s, r) => s + r.n, 0)} people`)}
+      ${stat('Transport', rupees(R.transport), R.trips ? `${R.trips} tempo trip${R.trips === 1 ? '' : 's'}${R.tripRate ? '' : ', no rate'}` : 'enter guests')}
+      ${stat('Total cost', rupees(c.cost), `with other${R.rc.loss ? ' & utensil loss' : ''}`)}
       ${plates ? stat('Cost per plate', rupees(c.perPlate), `for ${plates} plates`) : stat('Cost per plate', '—', 'enter guests')}
       ${plates ? stat('Charge per plate', rupees(c.pricePerPlate), `profit ${+(o.profit ?? 30) || 0}%`) : stat('Charge per plate', '—', 'enter guests')}
-      ${stat('Quote total', rupees(c.quote))}
-      ${stat('Your profit', rupees(c.profit))}</div>`;
+      ${stat(R.billFromRate ? 'Client bill' : 'Quote total', rupees(R.bill), R.billFromRate ? 'from Client & Payments' : '')}
+      ${stat('Your profit', rupees(R.profit), R.bill ? `${Math.round(R.margin)}% of the bill` : '')}</div>`;
+  const payRow = (k, n, unit) => `<div class="prow"><div><b>${esc(k)}</b><small>${n ? `${n} × ${S.pay[k] ? rupees(S.pay[k]) : 'no rate'}` : 'not needed for this event'}</small></div>
+    <span class="pin">₹<input type="number" min="0" step="any" inputmode="decimal" data-pay="${esc(k)}" value="${S.pay[k] || ''}" aria-label="${esc(k)} ₹ per ${unit}">/${unit}</span></div>`;
+  if (rows || document.activeElement?.dataset.pay == null) $('#payRates').innerHTML = CREW_ROLES.map(k => payRow(k, R.staffRows.find(r => r.role === k)?.n || 0, 'person')).join('') + payRow(TRIP, R.trips, 'trip');
   const sub = l => `${fmt(l.q, l.b)} · ${l.rate ? rupees(l.amount) : 'no price'}${l.src ? ` (vendor quote ₹${l.rate}/${PRICE_UNIT[l.b] || l.b})` : ''}`;
   if (!rows) {
     c.lines.forEach(l => { const el = document.querySelector(`#priceRows [data-pk="${CSS.escape(priceKey(l))}"]`); if (el) el.closest('.prow').querySelector('small').textContent = sub(l); });
@@ -705,6 +729,60 @@ function buildEquipPdf() {
     columnStyles: { 1: { textColor: SAND }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right', fontStyle: 'bold' }, 5: { cellWidth: 14 }, 6: { cellWidth: 14 }, 7: { textColor: SAND, fontStyle: 'italic' } } });
   return pdfFinish(doc);
 }
+// Private owner report: every cost, the bill and the profit. Built-in PDF fonts have no ₹ glyph, so amounts read "Rs".
+const rs = n => 'Rs ' + Math.round(n).toLocaleString('en-IN');
+function buildOwnerPdf() {
+  const o = S.cur, R = moneyReport(o, S.dishes, S.prices, S.pay), { c } = R;
+  if (!R.parts.length) { alert('Add at least one dish with a quantity first.'); return null; }
+  const P = pdfStart('OWNER REPORT  ·  PRIVATE', R.parts); if (!P) return null;
+  const { doc, table, section, SAND } = P;
+  const R_ = { halign: 'right' }, B_ = { halign: 'right', fontStyle: 'bold' };
+  let y = 70;
+  const block = (title, opts) => {
+    if (y > 250) { doc.addPage(); y = 20; }
+    section(title, y); doc.autoTable({ ...table, showFoot: 'lastPage', startY: y + 5, ...opts }); y = doc.lastAutoTable.finalY + 10;
+  };
+  const foot = (...cells) => [cells.map(v => ({ content: v, styles: { fontStyle: 'bold', halign: typeof v === 'string' && v.startsWith('Rs') ? 'right' : 'left' } }))];
+  const plates = R.plates ? ` (${rs(c.perPlate)} / plate)` : '';
+  block('Summary', { body: [
+    ['Client', [o.client, o.clientPhone].filter(Boolean).join('  ·  ') || '-'],
+    [R.billFromRate ? `Client bill (${Math.round(+o.guests)} x ${rs(+o.rate)})` : `Quote (cost + ${+(o.profit ?? 30) || 0}%)`, rs(R.bill)],
+    ['Received', rs(R.pp.paid)], ['Balance due', rs(R.billFromRate ? R.pp.balance : 0)],
+    ['Ingredients' + (c.overridden ? ' (entered by hand)' : c.missing ? ` (${c.missing} not priced)` : ''), rs(c.food)],
+    ['Staff' + (R.staffByHand ? ' (entered by hand)' : ''), rs(R.staff)], [`Transport (${R.trips} tempo trips)`, rs(R.transport)],
+    ['Other costs', rs(R.other)], ['Utensils lost / broken', rs(R.rc.loss)], ['Total cost' + plates, rs(c.cost)],
+    ['PROFIT', `${rs(R.profit)}  (${Math.round(R.margin)}%)`]],
+    columnStyles: { 1: B_ }, didParseCell: d => { if (d.row.index >= 9) { d.cell.styles.fontStyle = 'bold'; d.cell.styles.fillColor = [250, 245, 230]; } } });
+
+  block('A.  Ingredients: quantity and price', { head: [['Ingredient', 'Vendor bucket', 'Qty', 'Rate', 'Amount']],
+    body: c.lines.map(l => [l.name, l.cat, fmt(l.q, l.b), l.rate ? `${rs(l.rate)}/${PRICE_UNIT[l.b] || l.b}${l.src ? ' (quote)' : ''}` : 'no price', l.rate ? rs(l.amount) : '-']),
+    foot: foot('Total', '', '', '', rs(c.lines.reduce((s, l) => s + l.amount, 0))),
+    columnStyles: { 1: { textColor: SAND }, 2: R_, 3: R_, 4: B_ } });
+
+  block('B.  Staff: count and pay', { head: [['Role', 'Count', 'Rs / person', 'Amount']],
+    body: R.staffRows.map(r => [r.role, r.n, r.rate ? rs(r.rate) : 'no rate', rs(r.amt)]),
+    foot: foot('Total' + (R.staffByHand ? ` (you entered ${rs(R.staff)})` : ''), String(R.staffRows.reduce((s, r) => s + r.n, 0)), '', rs(R.staffAuto)),
+    columnStyles: { 1: R_, 2: R_, 3: B_ } });
+  const team = (o.team?.members || []).map(m => ({ ...m, who: S.staff.find(x => x.id === m.staffId) })).filter(m => m.who);
+  if (team.length) block('Team coming', { head: [['Name', 'Role', 'Phone', 'Pay']],
+    body: team.map(m => [m.who.name, m.role, m.who.phone || '-', S.pay[m.role] ? rs(S.pay[m.role]) : '-']), columnStyles: { 3: R_ } });
+  const duty = (o.duty || []).map(d => ({ ...d, who: S.staff.find(x => x.id === d.staffId) })).filter(d => d.who);
+  if (duty.length) block('Duties', { head: [['Phase', 'Name', 'Phone', 'Task']], body: duty.map(d => [cap(d.phase), d.who.name, d.who.phone || '-', d.task || '']) });
+
+  block('C.  Transport', { body: [['Tempo trips', String(R.trips)], ['Rate per trip', R.tripRate ? rs(R.tripRate) : 'no rate'],
+    ['Deliver to', o.deliverTo || o.venue || '-'], ['Deliver by', o.deliverBy || '-'], ['Transport total', rs(R.transport)]], columnStyles: { 1: B_ } });
+
+  if (R.equip.length) {
+    const rc = new Map(R.rc.rows.map(r => [r.key, r]));
+    block('D.  Utensils & disposables', { head: [['Item', 'Type', 'Total', 'Sent', 'Back', 'Missing', 'Loss']],
+      body: R.equip.map(e => { const r = rc.get(e.key); return [e.itemName, EQ_LABEL[e.category], e.total, r ? r.out : '-', r?.back ?? '-', r ? r.missingQty || '-' : '-', r?.loss ? rs(r.loss) : '-']; }),
+      foot: foot('Loss', '', '', '', '', String(R.rc.missing || 0), rs(R.rc.loss)), columnStyles: { 1: { textColor: SAND }, 2: R_, 3: R_, 4: R_, 5: R_, 6: R_ } });
+  }
+  block('E.  Payments', { head: [['Date', 'Mode', 'Amount']],
+    body: (o.payments || []).map(p => [p.date || '-', p.mode || '-', rs(+p.amt || 0)]).concat(R.pp.total ? R.pp.sched.map(s => [s.label, s.done ? 'done' : `${rs(s.left)} left`, rs(s.due)]) : []),
+    foot: foot('Received', '', rs(R.pp.paid)), columnStyles: { 2: B_ } });
+  return pdfFinish(doc);
+}
 function buildPdf() {
   const { parts, total } = compute(S.cur, S.dishes);
   if (!parts.length) { alert('Add at least one dish with a quantity first.'); return null; }
@@ -754,7 +832,7 @@ async function sendWhatsApp() {
 
 /* ---- backup ---- */
 function exportBackup() {
-  const blob = new Blob([JSON.stringify({ app: 'caterprep-goa', version: 2, biz: S.biz, myPhone: S.myPhone, vendorList: S.vendorList, staff: S.staff, prices: S.prices, dishes: S.dishes, orders: S.orders }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ app: 'caterprep-goa', version: 2, biz: S.biz, myPhone: S.myPhone, vendorList: S.vendorList, staff: S.staff, prices: S.prices, pay: S.pay, dishes: S.dishes, orders: S.orders }, null, 2)], { type: 'application/json' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `abus-kitchen-backup-${new Date().toISOString().slice(0, 10)}.json` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -780,6 +858,7 @@ async function importBackup(file) {
   if (str(data.myPhone) && !S.myPhone) S.myPhone = data.myPhone;
   migrate();
   if (data.prices && typeof data.prices === 'object') for (const [k, v] of Object.entries(data.prices)) if (+v > 0) S.prices[k] = +v;
+  if (data.pay && typeof data.pay === 'object') for (const [k, v] of Object.entries(data.pay)) if (+v > 0) S.pay[k] = +v;
   save(); renderAll(); alert('Backup imported.');
 }
 
@@ -1002,6 +1081,12 @@ function initUI() {
     const txt = prompt('In WhatsApp, long-press the reply message, tap Copy, then paste it here:'); if (txt) applyReplyText(txt);
   };
   $('#costInputs').addEventListener('input', e => { const k = e.target.dataset.c; if (k) { S.cur[k] = e.target.value; save(); renderCost(false); } });
+  $('#payRates').addEventListener('input', e => {
+    const k = e.target.dataset.pay; if (k == null) return;
+    const v = +e.target.value; if (v > 0) S.pay[k] = v; else delete S.pay[k];
+    save(); renderCost(false);
+  });
+  $('#ownerPdf').onclick = () => { const doc = buildOwnerPdf(); if (doc) doc.save(pdfName().replace(/^prep-/, 'owner-report-')); };
   $('#priceRows').addEventListener('input', e => {
     const k = e.target.dataset.pk; if (!k) return;
     const v = +e.target.value; if (v > 0) S.prices[k] = v; else delete S.prices[k];

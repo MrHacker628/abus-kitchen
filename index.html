@@ -163,16 +163,19 @@
 
       <div class="card">
         <div class="card-head"><h2 data-i18n>Costing</h2><span id="costPill" class="pill">Private</span></div>
-        <p class="muted small">Only for you: never in the PDF or WhatsApp. Ingredient prices are saved for your next orders.</p>
+        <p class="muted small">Only for you: never in the kitchen PDF or WhatsApp. Ingredient prices are saved for your next orders.</p>
         <div id="quoteWarn"></div>
         <div id="costSum"></div>
         <div id="costInputs" class="grid dense mt">
           <label><span data-i18n>Staff wages ₹</span><input data-c="staffCost" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></label>
-          <label><span data-i18n>Other costs ₹</span><input data-c="otherCost" type="number" min="0" step="any" inputmode="decimal" placeholder="Gas, tempo, rent"></label>
+          <label><span data-i18n>Other costs ₹</span><input data-c="otherCost" type="number" min="0" step="any" inputmode="decimal" placeholder="Gas, rent, decoration"></label>
           <label><span data-i18n>Profit on cost %</span><input data-c="profit" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></label>
           <label><span data-i18n>Ingredients override ₹</span><input data-c="foodOverride" type="number" min="0" step="any" inputmode="decimal" placeholder="Auto"></label>
         </div>
         <details id="priceBox" class="mt"><summary><span data-i18n>Ingredient prices</span> <span id="priceMissing"></span></summary><div id="priceRows"></div></details>
+        <details class="mt"><summary><span data-i18n>Staff pay &amp; tempo rates</span></summary><p class="muted small">₹ per person for the event, and ₹ per tempo trip. Saved for your next orders. Leave Staff wages above empty to use these.</p><div id="payRates"></div></details>
+        <button id="ownerPdf" type="button" class="btn-outline sm mt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"/></svg><span data-i18n>Owner report PDF</span></button>
+        <p class="muted small">Full report for you only: every ingredient with price, staff names and pay, transport, utensils, payments and profit.</p>
       </div>
 
       <div class="card">

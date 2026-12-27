@@ -1,6 +1,6 @@
 // Run: node test.js  (checks scaling, unit conversion, consolidation)
 const assert = require('assert');
-const { fmt, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, teamRequest, teamReply, applyTeam, SAMPLE, LIB, CATS, ICATS, packageItems, payPlan } = require('./app.js');
+const { fmt, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, teamRequest, teamReply, applyTeam, SAMPLE, LIB, CATS, ICATS, packageItems, payPlan, moneyReport, TRIP } = require('./app.js');
 
 assert.equal(fmt(1500, 'g'), '1.5 kg');
 assert.equal(fmt(2000, 'ml'), '2 L');
@@ -143,4 +143,19 @@ assert.equal(payPlan({ guests: 500, rate: 450, payments: [{ amt: 189000 }] }).ne
 assert.equal(bill.next.label, 'Day before / event day');
 assert.equal(payPlan({ guests: 600 }).total, 0);
 
+// Owner report: staff from role rates, tempo trips, utensil loss, profit against the client bill
+{
+  const bir = SAMPLE[0], o = { guests: 600, rate: 400, payments: [{ amt: 100000 }], items: [{ dishId: bir.id, qty: 600 }], otherCost: 5000, recon: {} };
+  const pay = { Waiters: 500, 'Head cook': 3000, [TRIP]: 2000 };
+  const r = moneyReport(o, SAMPLE, {}, pay);
+  const w = r.staffRows.find(x => x.role === 'Waiters');
+  assert.deepEqual([w.n, w.amt], [19, 9500], '600/32 rounds up to 19 waiters');
+  assert.equal(r.staffAuto, 9500 + 3000, 'roles without a rate add nothing');
+  assert.deepEqual([r.trips, r.transport], [2, 4000]);
+  assert.equal(r.c.cost, r.c.food + 12500 + 5000 + 4000);
+  assert.deepEqual([r.bill, r.profit], [240000, 240000 - r.c.cost]);
+  const hand = moneyReport({ ...o, staffCost: '20000' }, SAMPLE, {}, pay);
+  assert.equal(hand.c.cost, r.c.cost - 12500 + 20000, 'hand-entered wages win');
+  assert.equal(moneyReport({ ...o, rate: '' }, SAMPLE, {}, pay).bill, r.c.quote, 'no rate: the bill is the quote');
+}
 console.log('all tests passed');
