@@ -788,21 +788,25 @@ function renderVendorQuote(req) {
 function applyReplyText(text) {
   const rep = parseLink(text);
   if (!rep || (rep.t !== 'r' && rep.t !== 'tr')) return alert('No reply link found. Paste the whole WhatsApp message from the vendor or head waiter.');
-  const targets = [S.cur, ...S.orders].filter(x => x.id === rep.id);
-  if (!targets.length) return alert('This reply is for an event that is not on this phone.');
+  let targets = [S.cur, ...S.orders].filter(x => x.id === rep.id);
+  // e.g. the request was sent from another device, or the order was started again with "New"
+  if (!targets.length) {
+    if (!confirm(`The event this reply was made for is not on this phone.\n\nAdd it to the order on screen ("${S.cur.event || 'Untitled'}") instead?`)) return;
+    targets = [S.cur];
+  }
   if (rep.t === 'tr') {
     if (!confirm(`Add the team from ${rep.by || 'the head waiter'} to "${targets[0].event || 'event'}"?\n${rep.people.length} people. This replaces any earlier team list for this event.`)) return;
     const at = new Date().toTimeString().slice(0, 5);
     const added = targets.reduce((n, o) => n + applyTeam(o, S.staff, rep, at, uid), 0);
     save(); renderAll();
-    return alert(`Team added: ${rep.people.length} people${added ? `, ${added} new in your Staff Directory` : ''}.${S.cur.id !== rep.id ? ' Open the order from Saved to see it.' : ''}`);
+    return alert(`Team added: ${rep.people.length} people${added ? `, ${added} new in your Staff Directory` : ''}.${targets.includes(S.cur) ? '' : ' Open the order from Saved to see it.'}`);
   }
   const bad = rep.items.filter(i => i[3] !== 'matched').length;
   if (!confirm(`Add the quote from ${rep.by || 'the vendor'} to "${targets[0].event || 'event'}" (${rep.key})?\n${rep.items.length} items${bad ? `, ${bad} replaced or unavailable` : ''}.`)) return;
   const at = new Date().toTimeString().slice(0, 5);
   targets.forEach(o => applyReply(o, rep, at));
   save(); renderOrder(); renderOrders();
-  if (S.cur.id !== rep.id) alert('Added to the saved order. Open it from Saved to see the new costing.');
+  if (!targets.includes(S.cur)) alert('Added to the saved order. Open it from Saved to see the new costing.');
 }
 function loadDemo() {
   if (!confirm('Load the sample wedding? It replaces the order on screen (your saved orders are kept).')) return;
@@ -1055,11 +1059,15 @@ function initUI() {
   }
 
   renderAll();
-  // Links opened from WhatsApp: a vendor filling in a quote, or the caterer receiving the vendor's reply.
-  const link = parseLink(location.hash);
-  if (link?.t === 'q') renderVendorQuote(link);
-  else if (link?.t === 't') renderTeamForm(link);
-  else if (link?.t === 'r' || link?.t === 'tr') { const h = location.hash; history.replaceState(null, '', location.pathname); setTimeout(() => applyReplyText(h), 0); }
+  // Links opened from WhatsApp: a form for a vendor / head waiter, or a reply coming back to the caterer.
+  const openLink = () => {
+    const link = parseLink(location.hash);
+    if (link?.t === 'q') renderVendorQuote(link);
+    else if (link?.t === 't') renderTeamForm(link);
+    else if (link?.t === 'r' || link?.t === 'tr') { const h = location.hash; history.replaceState(null, '', location.pathname); setTimeout(() => applyReplyText(h), 0); }
+  };
+  openLink();
+  addEventListener('hashchange', openLink); // the app was already open: only the #part of the address changes, the page does not reload
 }
 
 if (typeof document !== 'undefined') initUI();
