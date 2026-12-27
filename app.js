@@ -429,7 +429,8 @@ function renderOps() {
         return `<div class="res-group"><p class="cat">${esc(role)}<span class="${need && ms.length < need ? 'miss' : ''}">${ms.length}${need ? ` of ${need}` : ''}</span></p><ul class="lines">${ms.map(m =>
           `<li><div class="ln"><span>${esc(m.who.name)}</span><i></i><b>${esc(m.who.phone || '—')}</b></div></li>`).join('')}</ul></div>`;
       }).join('')}</div>`
-    : `<p class="muted small">Nobody yet. Tap <b>Ask team</b> on the Staff lead row below: your head waiter fills in the name and number of everyone coming and sends it back.</p>`;
+    : `<p class="muted small">Nobody yet. Tap <b>Ask team</b> on the Staff lead row below: your head waiter fills in the name and number of everyone coming and sends it back.
+      <b>Got his reply?</b> In WhatsApp long-press it, tap Copy, then tap <b>Paste reply</b> in the Send card.</p>`;
   setOpts($('#dutyStaff'), [...S.staff].sort((a, b) => inTeam.has(b.id) - inTeam.has(a.id))
     .map(x => `<option value="${esc(x.id)}">${inTeam.has(x.id) ? '★ ' : ''}${esc(x.name || 'Unnamed')} (${esc(x.role)})</option>`).join(''));
   setOpts($('#dutyPhase'), PHASES.map(p => `<option value="${p}">${cap(p)}</option>`).join(''));
@@ -545,7 +546,7 @@ function renderOrders() {
     <div class="meta">${esc(o.venue || 'Venue TBC')} · ${o.items.length} dishes</div>
     <div class="acts"><button data-act="load" data-id="${esc(o.id)}" class="btn-outline sm">${esc(t('Open Order'))}</button>
     <button data-act="del" data-id="${esc(o.id)}" class="btn-ghost btn-danger sm">${esc(t('Delete'))}</button></div></div>`).join('')
-    || '<div class="empty"><b>No saved orders yet</b>Use “Save Order” on the Order tab.</div>';
+    || '<div class="empty"><b>No saved orders on this device</b>Tap “Save” on the Order tab. Orders are kept on each phone or computer separately: to see your phone\'s orders here, use Settings → Export Backup on the phone, then Import Backup here.</div>';
 }
 
 function renderVendors() {
@@ -907,7 +908,11 @@ function initUI() {
     openWa(m.phone, m.text);
     sent[m.key] = new Date().toTimeString().slice(0, 5); save(); renderOps();
   });
-  $('#pasteReply').onclick = () => { const txt = prompt('Paste the whole WhatsApp reply from the vendor or head waiter here:'); if (txt) applyReplyText(txt); };
+  // Reads the copied WhatsApp reply straight from the clipboard; falls back to a paste box if the phone does not allow that.
+  $('#pasteReply').onclick = async () => {
+    try { const clip = await navigator.clipboard.readText(); if (parseLink(clip)) return applyReplyText(clip); } catch { /* no clipboard permission */ }
+    const txt = prompt('In WhatsApp, long-press the reply message, tap Copy, then paste it here:'); if (txt) applyReplyText(txt);
+  };
   $('#costInputs').addEventListener('input', e => { const k = e.target.dataset.c; if (k) { S.cur[k] = e.target.value; save(); renderCost(false); } });
   $('#priceRows').addEventListener('input', e => {
     const k = e.target.dataset.pk; if (!k) return;
