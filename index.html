@@ -20,6 +20,7 @@
 <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
 <script defer src="i18n.js"></script>
+<script defer src="menu.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -85,8 +86,27 @@
 
       <div class="card">
         <div class="card-head"><h2 data-i18n>The Menu</h2><span id="menuPill" class="pill">No dishes yet</span></div>
+        <select id="pkgPick" class="pkg" aria-label="Ready package"></select>
         <div class="picker"><select id="dishPick" aria-label="Dish"></select><button id="addDish" class="btn-primary" data-i18n>+ Add Dish</button></div>
         <div id="items"></div>
+      </div>
+
+      <div class="card card-dense">
+        <div class="card-head"><h2 data-i18n>Client &amp; Payments</h2><span id="payPill" class="pill">No rate yet</span></div>
+        <div id="payInputs" class="grid dense">
+          <label><span data-i18n>Client name</span><input data-p="client" placeholder="Mr. Fernandes"></label>
+          <label><span data-i18n>Client phone</span><input data-p="clientPhone" type="tel" inputmode="tel" placeholder="98xxxxxxxx"></label>
+          <label class="full"><span data-i18n>Rate per plate ₹</span><input data-p="rate" type="number" min="0" step="any" inputmode="decimal" placeholder="See Costing → Charge per plate"></label>
+        </div>
+        <div id="paySum" class="mt"></div>
+        <div class="addrow mt">
+          <label><span data-i18n>Amount ₹</span><input id="payAmt" type="number" min="0" step="1" inputmode="numeric"></label>
+          <label><span data-i18n>Mode</span><select id="payMode"><option>Cash</option><option>GPay</option><option>PhonePe</option><option>Bank</option></select></label>
+          <label class="wide"><span data-i18n>Date</span><input id="payDate" type="date"></label>
+          <button id="payAdd" type="button" class="btn-primary sm" data-i18n>Add</button>
+        </div>
+        <div id="payRows"></div>
+        <button id="payRemind" type="button" class="btn-outline sm mt" data-i18n>Send payment reminder</button>
       </div>
     </div>
 

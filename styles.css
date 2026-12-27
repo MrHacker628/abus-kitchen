@@ -218,6 +218,10 @@ button:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
 .picker { display: flex; gap: .5rem; }
 .picker select { flex: 1; }
 .picker .btn-primary { flex: none; padding: 0 1rem; }
+.pkg { width: 100%; margin-bottom: .5rem; }
+.paysched { list-style: none; padding: 0; margin: .6rem 0 0; font-size: .88rem; }
+.paysched li { padding: .2rem 0; color: var(--muted); }
+.paysched li.ok { color: var(--ok, #2E8462); }
 .item { margin-top: .85rem; padding: 1rem 1.1rem 1.1rem; border-radius: 12px; background: var(--ivory); border: 1px solid var(--hair); animation: rise .3s var(--ease) both; transition: border-color .2s; }
 .item:hover { border-color: var(--border); }
 .item-head { display: grid; grid-template-columns: minmax(0, 1fr) 36px; align-items: center; gap: .75rem; }

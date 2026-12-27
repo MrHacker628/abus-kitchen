@@ -1,7 +1,8 @@
 'use strict';
 /* Abu's Kitchen (Catering & Events, Goa) — all client-side. Pure logic first (testable in Node), UI below. */
 
-const CATS = ['Rice/Biryani', 'Gravy', 'Starter', 'Dessert', 'Goan Special'];
+const CATS = ['Rice/Biryani', 'Gravy', 'Starter', 'Dessert', 'Goan Special', 'Veg Rice', 'Veg Gravy', 'Veg Starter', 'Breads', 'Salad & Raita', 'Drinks', 'Live Counter', 'Paan'];
+const LIB = typeof MENU_LIB !== 'undefined' ? MENU_LIB : require('./menu.js'); // dish library + ready packages (menu.js)
 // Vendor buckets: each category can go to its own vendor.
 const ICATS = ['Bhaji / Kachha Masala', 'Sukha Masala', 'Ration', 'Dairy', 'Meat & Seafood', 'Disposables & Utensils', 'Extras (Tea / Paan / Counters)'];
 const DISP = ICATS[5], STAFF_LEAD = 'Staff lead';
@@ -310,7 +311,25 @@ function costing(total, prices = {}, { staff = 0, other = 0, profit = 0, plates 
 }
 const rupees = n => '₹' + Math.round(n).toLocaleString('en-IN');
 
-if (typeof module !== 'undefined') module.exports = { toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, b64e, teamRequest, teamReply, applyTeam, ICATS, SAMPLE };
+// A ready package as order lines: each dish gets its share of the guests (veg mains 10%, etc.).
+function packageItems(pkg, guests, dishes) {
+  const g = Math.max(1, Math.round(+guests || 0));
+  return pkg.items.filter(([id]) => dishes.some(d => d.id === id)).map(([dishId, share]) => ({ dishId, qty: Math.max(1, Math.round(g * share)) }));
+}
+// Client bill: agreed rate x guests, paid in 70% / 20% / 10% (booking, day before, after the event).
+const PAY_STEPS = [['Advance at booking', 0.7], ['Day before / event day', 0.2], ['After the event', 0.1]];
+function payPlan(order) {
+  const total = Math.max(0, +order.rate || 0) * Math.max(0, Math.round(+order.guests || 0));
+  const paid = (order.payments || []).reduce((s, p) => s + Math.max(0, +p.amt || 0), 0);
+  let upto = 0;
+  const sched = PAY_STEPS.map(([label, f]) => {
+    upto += f; const due = Math.round(total * f), left = Math.min(due, Math.max(0, Math.round(total * upto) - paid));
+    return { label, due, left, done: total > 0 && !left };
+  });
+  return { total, paid, balance: Math.max(0, total - paid), sched, next: sched.find(s => !s.done) || null };
+}
+
+if (typeof module !== 'undefined') module.exports = { toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, b64e, teamRequest, teamReply, applyTeam, ICATS, SAMPLE, CATS, LIB, packageItems, payPlan };
 
 /* ---------------- UI ---------------- */
 const KEY = 'caterprep.v1';
@@ -343,6 +362,12 @@ function migrate() {
   S.dishes.forEach(d => { d.ings.forEach(i => { i.cat = catOf(i.cat); i.itemCode ||= ''; }); d.equipmentBom ||= []; });
   if (!Array.isArray(S.vendorList)) S.vendorList = vendorsFromOld(S.vendors);
   delete S.vendors;
+  // Add library dishes once per library version; a dish you deleted or renamed-to-match is not brought back.
+  if ((S.libV || 0) < LIB.version) {
+    const have = new Set(S.dishes.flatMap(d => [d.id, d.name.trim().toLowerCase()]));
+    LIB.dishes.forEach(d => { if (!have.has(d.id) && !have.has(d.name.toLowerCase())) S.dishes.push(structuredClone(d)); });
+    S.libV = LIB.version;
+  }
 }
 function load() {
   try { S = storageAdapter.load(); } catch { S = null; }
@@ -378,7 +403,13 @@ function renderOrder() {
   const o = S.cur;
   FIELDS.forEach(([sel, k]) => { $(sel).value = o[k] || ''; });
   $('#oGuests').value = o.guests || '';
-  $('#dishPick').innerHTML = S.dishes.map(d => `<option value="${esc(d.id)}">${esc(d.name)} (per ${d.baseQty} ${d.unit})</option>`).join('');
+  const cats = [...new Set([...CATS, ...S.dishes.map(d => d.cat)])];
+  setOpts($('#dishPick'), cats.map(c => {
+    const ds = S.dishes.filter(d => d.cat === c).sort((a, b) => a.name.localeCompare(b.name));
+    return ds.length ? `<optgroup label="${esc(c)}">${ds.map(d => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('')}</optgroup>` : '';
+  }).join(''));
+  setOpts($('#pkgPick'), '<option value="">Choose a ready package…</option>' + LIB.packages.map(p => `<option value="${p.id}">${esc(p.name)}: ${esc(p.note)} (${p.items.length} dishes)</option>`).join(''));
+  renderPay();
   $('#items').innerHTML = o.items.map((it, i) => {
     const d = dishById(it.dishId);
     if (!d) return '';
@@ -403,7 +434,7 @@ function renderOrder() {
   renderResults();
 }
 
-const catCls = c => `b${Math.max(0, CATS.indexOf(c))}`;
+const catCls = c => `b${Math.max(0, CATS.indexOf(c)) % 5}`;
 const dot = c => `<span class="dot ${catCls(c)}" aria-hidden="true"></span>`;
 const badge = c => `<span class="badge ${catCls(c)}"><span class="dot" aria-hidden="true"></span>${esc(c)}</span>`;
 function renderOps() {
@@ -504,8 +535,8 @@ function renderResults() {
   renderOps();
   renderCost();
   const { parts, total } = compute(S.cur, S.dishes);
-  const plates = parts.filter(p => p.dish.unit === 'plates').reduce((s, p) => s + p.qty, 0);
-  const kg = parts.filter(p => p.dish.unit === 'kg').reduce((s, p) => s + p.qty, 0);
+  const plates = costPlates(parts) || 0;
+  const kg =parts.filter(p => p.dish.unit === 'kg').reduce((s, p) => s + p.qty, 0);
   $('#kPlates').textContent = +plates.toFixed(2);
   $('#kKg').textContent = `+ ${+kg.toFixed(2)} kg by weight`;
   $('#kDishes').textContent = parts.length;
@@ -529,6 +560,18 @@ function renderResults() {
       }).join('');
 }
 
+function renderPay() {
+  const o = S.cur, p = payPlan(o);
+  document.querySelectorAll('#payInputs [data-p]').forEach(el => { if (el !== document.activeElement) el.value = o[el.dataset.p] ?? ''; });
+  $('#payPill').textContent = p.total ? (p.balance ? `Due ${rupees(p.balance)}` : 'Fully paid') : 'No rate yet';
+  $('#paySum').innerHTML = !p.total ? '<p class="muted small">Enter guests and the rate you agreed per plate to see the bill and the 70 / 20 / 10 payment plan.</p>'
+    : `<div class="cost-sum"><div><small>Bill</small><b>${rupees(p.total)}</b><span>${Math.round(+o.guests)} × ${rupees(+o.rate)}</span></div>
+      <div><small>Received</small><b>${rupees(p.paid)}</b></div><div><small>Balance</small><b>${rupees(p.balance)}</b></div></div>
+      <ul class="paysched">${p.sched.map(s => `<li class="${s.done ? 'ok' : ''}">${s.done ? '✓' : '○'} ${esc(s.label)}: <b>${rupees(s.due)}</b>${!s.done && s.left < s.due ? ` (${rupees(s.left)} left)` : ""}</li>`).join('')}</ul>`;
+  $('#payRows').innerHTML = (o.payments || []).map((x, i) => `<div class="logrow"><span><b>${rupees(+x.amt || 0)}</b> ${esc(x.mode || '')} <small>${esc(fmtDate(x.date))}</small></span>
+    <button type="button" class="btn-ghost sm" data-i="${i}" aria-label="Remove payment">✕</button></div>`).join('');
+}
+
 function renderDishes() {
   const q = ($('#dishSearch').value || '').trim().toLowerCase();
   const hits = d => d.ings.filter(i => q && (i.name.toLowerCase().includes(q) || (i.itemCode || '').toLowerCase().includes(q)));
@@ -543,7 +586,7 @@ function renderDishes() {
 
 function renderOrders() {
   $('#orderList').innerHTML = S.orders.map((o, i) => `<div class="dish" style="animation-delay:${i * 40}ms"><p class="eyebrow">${esc(o.date || 'No date')}</p><h3>${esc(o.event || 'Untitled')}</h3>
-    <div class="meta">${esc(o.venue || 'Venue TBC')} · ${o.items.length} dishes</div>
+    <div class="meta">${esc(o.venue || 'Venue TBC')} · ${o.items.length} dishes${o.client ? ` · ${esc(o.client)}` : ''}${payPlan(o).total ? ` · ${payPlan(o).balance ? `balance ${rupees(payPlan(o).balance)}` : 'paid'}` : ''}</div>
     <div class="acts"><button data-act="load" data-id="${esc(o.id)}" class="btn-outline sm">${esc(t('Open Order'))}</button>
     <button data-act="del" data-id="${esc(o.id)}" class="btn-ghost btn-danger sm">${esc(t('Delete'))}</button></div></div>`).join('')
     || '<div class="empty"><b>No saved orders on this device</b>Tap “Save” on the Order tab. Orders are kept on each phone or computer separately: to see your phone\'s orders here, use Settings → Export Backup on the phone, then Import Backup here.</div>';
@@ -1017,6 +1060,29 @@ function initUI() {
   $('#demoBtn').onclick = loadDemo;
   document.addEventListener('click', e => { const a = e.target.closest('[data-goto]'); if (a) { e.preventDefault(); document.querySelector(`[data-tab=${a.dataset.goto}]`).click(); } });
 
+  $('#pkgPick').onchange = e => {
+    const pkg = LIB.packages.find(p => p.id === e.target.value); e.target.value = ''; if (!pkg) return;
+    if (S.cur.items.length && !confirm(`Replace the ${S.cur.items.length} dishes on this menu with the ${pkg.name} package?`)) return;
+    if (!+S.cur.guests) { S.cur.guests = 600; S.cur.lastGuests = 600; }
+    S.cur.items = packageItems(pkg, S.cur.guests, S.dishes);
+    save(); renderOrder(); renderResults();
+    toast(`✓ ${pkg.name} loaded for ${S.cur.guests} guests (${pkg.note}). Veg mains are set to 10% of guests: change any quantity you need.`);
+  };
+  $('#payInputs').addEventListener('input', e => { const k = e.target.dataset.p; if (k) { S.cur[k] = e.target.value; save(); renderPay(); } });
+  $('#oGuests').addEventListener('input', () => renderPay());
+  $('#payAdd').onclick = () => {
+    const amt = Math.round(+$('#payAmt').value || 0); if (amt <= 0) return alert('Enter the amount received.');
+    (S.cur.payments ||= []).push({ amt, date: $('#payDate').value || new Date().toISOString().slice(0, 10), mode: $('#payMode').value });
+    $('#payAmt').value = ''; save(); renderPay();
+  };
+  $('#payRows').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b && confirm('Remove this payment?')) { S.cur.payments.splice(+b.dataset.i, 1); save(); renderPay(); } });
+  $('#payRemind').onclick = () => {
+    const o = S.cur, p = payPlan(o);
+    if (!p.total) return alert('Enter guests and the rate per plate first.');
+    openWa(waPhone(o.clientPhone), [`Dear ${o.client || 'Sir/Madam'},`, `Thank you for booking ${S.biz || "Abu's Kitchen"} for ${o.event || 'your event'} on ${fmtDate(o.date)} (${Math.round(+o.guests)} guests).`,
+      `Bill: ${rupees(p.total)}`, `Received: ${rupees(p.paid)}`, `*Balance: ${rupees(p.balance)}*`, p.next ? `Next payment: ${p.next.label} ${rupees(p.next.left)}` : 'Fully paid, thank you!',
+      'GPay / PhonePe / Cash accepted.'].join('\n'));
+  };
   $('#addDish').onclick = () => {
     const d = dishById($('#dishPick').value);
     if (d && !S.cur.items.some(it => it.dishId === d.id)) { S.cur.items.push({ dishId: d.id, qty: d.unit === 'plates' && +S.cur.guests || d.baseQty }); save(); renderOrder(); }

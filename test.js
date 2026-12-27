@@ -1,6 +1,6 @@
 // Run: node test.js  (checks scaling, unit conversion, consolidation)
 const assert = require('assert');
-const { fmt, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, teamRequest, teamReply, applyTeam, SAMPLE } = require('./app.js');
+const { fmt, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, teamRequest, teamReply, applyTeam, SAMPLE, LIB, CATS, ICATS, packageItems, payPlan } = require('./app.js');
 
 assert.equal(fmt(1500, 'g'), '1.5 kg');
 assert.equal(fmt(2000, 'ml'), '2 L');
@@ -118,5 +118,29 @@ assert.equal(dir.find(x => x.name === 'Sunita').role, 'Washer');
 assert.equal(applyTeam(o3, dir, trep, '09:05'), 0, 'applying again adds nobody twice');
 assert.match(dispatchList(o3, SAMPLE, [], 'X', dir).find(m => m.key === 'Staff lead').text, /• Waiters: Anil \(9000011111\)/);
 assert.equal(parseLink('#team=' + b64e(trep)), null, 'a team reply is not a team request');
+
+// Dish library: every recipe parses, has a known category, no ingredient twice; every package dish exists.
+const all = [...SAMPLE, ...LIB.dishes];
+assert.ok(LIB.dishes.length > 150);
+assert.equal(new Set(all.map(d => d.id)).size, all.length, 'unique dish ids');
+for (const d of LIB.dishes) {
+  assert.ok(CATS.includes(d.cat), d.name + ' category');
+  const n = d.ings.map(i => i.name.toLowerCase());
+  assert.equal(new Set(n).size, n.length, d.name + ' repeats an ingredient');
+  d.ings.forEach(i => assert.ok(ICATS.includes(i.cat) && i.qty > 0, d.name + ': ' + i.name));
+}
+const p2 = LIB.packages.find(p => p.id === 'std2'), it2 = packageItems(p2, 600, all);
+assert.equal(it2.length, p2.items.length, 'every package dish exists');
+assert.equal(it2.find(i => i.dishId === 'biryani').qty, 600);
+assert.equal(it2.find(i => i.dishId === 'm_veg_pulao').qty, 60, 'veg main is 10%');
+const big = compute({ items: it2 }, all).total.find(l => l.name === 'Basmati Rice');
+assert.equal(fmt(big.q, big.b), '64.8 kg'); // biryani 5 kg/50 x 600 = 60 + veg pulao 8 kg/100 x 60 = 4.8
+// Client payments: 70 / 20 / 10
+const bill = payPlan({ guests: 600, rate: 400, payments: [{ amt: 168000 }] });
+assert.deepEqual([bill.total, bill.paid, bill.balance], [240000, 168000, 72000]);
+assert.deepEqual(bill.sched.map(s => [s.due, s.done]), [[168000, true], [48000, false], [24000, false]]);
+assert.equal(payPlan({ guests: 500, rate: 450, payments: [{ amt: 189000 }] }).next.left, 13500, 'only what is still owed for that step');
+assert.equal(bill.next.label, 'Day before / event day');
+assert.equal(payPlan({ guests: 600 }).total, 0);
 
 console.log('all tests passed');
