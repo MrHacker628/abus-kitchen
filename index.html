@@ -105,19 +105,22 @@
         <div id="staffBody"></div>
         <details class="mt fold"><summary><span data-i18n>Change crew count</span> <span id="adjCount" class="muted"></span></summary>
           <div class="addrow">
-            <select id="adjRole" aria-label="Role"></select>
-            <input id="adjDelta" type="number" step="1" inputmode="numeric" value="5" aria-label="Change (+ or -)">
-            <input id="adjReason" placeholder="Why? e.g. VIP section added" aria-label="Reason">
+            <label><span data-i18n>Role</span><select id="adjRole"></select></label>
+            <label><span data-i18n>Change (+/-)</span><input id="adjDelta" type="number" step="1" inputmode="numeric" value="5"></label>
+            <label class="wide"><span data-i18n>Reason</span><input id="adjReason" placeholder="e.g. VIP section added"></label>
             <button id="adjAdd" type="button" class="btn-primary sm" data-i18n>Add</button>
           </div>
           <div id="adjLog"></div>
         </details>
+        <details class="mt fold"><summary><span data-i18n>Team for this event</span> <span id="teamCount" class="muted"></span></summary>
+          <div id="teamBox"></div>
+        </details>
         <details class="mt fold"><summary><span data-i18n>Duty assignments</span> <span id="dutyCount" class="muted"></span></summary>
-          <p id="dutyEmpty" class="muted small" hidden>Add your staff in <a href="#" data-goto="settings">Settings</a> first.</p>
+          <p id="dutyEmpty" class="muted small" hidden>No staff yet. Tap <b>Ask team</b> on the Staff lead row below so your head waiter sends the names, or add staff in <a href="#" data-goto="settings">Settings</a>.</p>
           <div class="addrow duty">
-            <select id="dutyStaff" aria-label="Staff member"></select>
-            <select id="dutyPhase" aria-label="Phase"></select>
-            <input id="dutyTask" placeholder="Task, e.g. cut onions" aria-label="Task">
+            <label><span data-i18n>Staff member</span><select id="dutyStaff"></select></label>
+            <label><span data-i18n>Phase</span><select id="dutyPhase"></select></label>
+            <label class="wide"><span data-i18n>Task</span><input id="dutyTask" placeholder="e.g. cut onions"></label>
             <button id="dutyAdd" type="button" class="btn-primary sm" data-i18n>Add</button>
           </div>
           <div id="dutyList"></div>
@@ -153,8 +156,8 @@
       </div>
 
       <div class="card">
-        <div class="card-head"><h2 data-i18n>Send to Vendors &amp; Staff</h2><button id="pasteReply" type="button" class="btn-ghost sm" data-i18n>Paste vendor reply</button></div>
-        <p class="muted small">Each vendor gets only their own list on WhatsApp. Save their numbers in <a href="#" data-goto="settings">Settings</a>. <b>Quote</b> sends a link where the vendor fills in rates.</p>
+        <div class="card-head"><h2 data-i18n>Send to Vendors &amp; Staff</h2><button id="pasteReply" type="button" class="btn-ghost sm" data-i18n>Paste reply</button></div>
+        <p class="muted small">Each vendor gets only their own list on WhatsApp. Save their numbers in <a href="#" data-goto="settings">Settings</a>. <b>Quote</b> sends a link where the vendor fills in rates; <b>Ask team</b> lets your head waiter send the names and numbers of everyone coming. Open their reply link, or use <b>Paste reply</b>.</p>
         <div class="grid dense mt">
           <label><span data-i18n>Deliver by</span><input id="oDeliverBy" type="time"></label>
           <label><span data-i18n>Deliver to</span><input id="oDeliverTo" placeholder="Same as venue"></label>

@@ -1,6 +1,6 @@
 // Run: node test.js  (checks scaling, unit conversion, consolidation)
 const assert = require('assert');
-const { fmt, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, SAMPLE } = require('./app.js');
+const { fmt, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, teamRequest, teamReply, applyTeam, SAMPLE } = require('./app.js');
 
 assert.equal(fmt(1500, 'g'), '1.5 kg');
 assert.equal(fmt(2000, 'ml'), '2 L');
@@ -102,5 +102,21 @@ const cq = costing(lst, { 'onions|g': 30 }, { quoted: { 'onions|g': 25 } });
 assert.equal(cq.lines[0].amount, 900); assert.equal(cq.lines[0].src, 'quote');            // vendor quote beats saved price
 assert.equal(costing(lst, {}, { foodOverride: '5000', profit: 10 }).quote, 5500);       // manual ingredient total
 assert.equal(costing(lst, {}, { foodOverride: '' }).missing, 4);
+
+// Team link round trip: request -> head waiter fills names -> applied to the event and the staff directory
+const { b64e } = require('./app.js');
+const treq = parseLink('#team=' + b64e(teamRequest(ev, crewCounts(staffPlan(600, 1), ev.adjust), "Abu's Kitchen", '98765 00000')));
+assert.deepEqual(treq.roles.find(r => r[0] === 'Waiters'), ['Waiters', 24]);
+const dir = [{ id: 's1', name: 'Ramesh', phone: '98888 77777', role: 'Cook' }];
+const trep = parseLink('#crew=' + b64e(teamReply(treq, 'Joseph', [
+  { name: 'Ramesh K', phone: '+91 98888 77777', role: 'Head cook' },   // same number -> existing person
+  { name: 'Anil', phone: '9000011111', role: 'Waiters' }, { name: '  ', phone: '', role: 'Waiters' }, { name: 'Sunita', phone: '', role: 'Washing (akkas)' }])));
+const o3 = structuredClone(ev), n = applyTeam(o3, dir, trep, '09:00');
+assert.equal(n, 2, 'two new people, blank row ignored');
+assert.equal(o3.team.members.length, 3); assert.equal(o3.team.members[0].staffId, 's1');
+assert.equal(dir.find(x => x.name === 'Sunita').role, 'Washer');
+assert.equal(applyTeam(o3, dir, trep, '09:05'), 0, 'applying again adds nobody twice');
+assert.match(dispatchList(o3, SAMPLE, [], 'X', dir).find(m => m.key === 'Staff lead').text, /• Waiters: Anil \(9000011111\)/);
+assert.equal(parseLink('#team=' + b64e(trep)), null, 'a team reply is not a team request');
 
 console.log('all tests passed');

@@ -222,6 +222,8 @@ function dispatchList(order, dishes, vendors = [], biz = "Abu's Kitchen", staff 
     if (order.reportAt) lines.push(`⏰ *Reporting:* ${order.reportAt} sharp`);
     if (order.dress) lines.push(`👔 *Dress code:* ${order.dress}`);
     lines.push('', `*CREW${forG}:*`, ...crew.map(([k, n]) => `• ${k}: ${n}`));
+    const team = (order.team?.members || []).map(m => ({ ...m, who: staff.find(x => x.id === m.staffId) })).filter(m => m.who);
+    if (team.length) lines.push('', '*TEAM:*', ...team.map(m => `• ${m.role}: ${m.who.name}${m.who.phone ? ` (${m.who.phone})` : ''}`));
     const duty = (order.duty || []).map(d => ({ ...d, who: staff.find(x => x.id === d.staffId) })).filter(d => d.who);
     if (duty.length) {
       lines.push('', '*DUTIES:*');
@@ -241,13 +243,37 @@ function quoteRequest(order, msg, biz, myPhone) {
   return { t: 'q', id: order.id, ev: order.event || '', date: order.date || '', venue: order.deliverTo || order.venue || '', biz: biz || '', ph: waPhone(myPhone), key: msg.key,
     items: msg.items.map(i => [i.n, i.code, +i.q.toFixed(3), i.b]) };
 }
-// Reads a quote or reply link (or a whole pasted WhatsApp message containing one). Returns null if there is none.
+// Reads a quote/team link or its reply (or a whole pasted WhatsApp message containing one). Returns null if there is none.
+const LINK_T = { quote: 'q', reply: 'r', team: 't', crew: 'tr' };
 function parseLink(text) {
-  const m = String(text || '').match(/#(quote|reply)=([\w-]+)/); if (!m) return null;
+  const m = String(text || '').match(/#(quote|reply|team|crew)=([\w-]+)/); if (!m) return null;
   let d; try { d = b64d(m[2]); } catch { return null; }
-  const want = m[1] === 'quote' ? 'q' : 'r';
-  if (!d || d.t !== want || typeof d.id !== 'string' || typeof d.key !== 'string' || !Array.isArray(d.items)) return null;
-  return d;
+  const t = LINK_T[m[1]];
+  if (!d || d.t !== t || typeof d.id !== 'string') return null;
+  const ok = t === 'q' || t === 'r' ? typeof d.key === 'string' && Array.isArray(d.items) : t === 't' ? Array.isArray(d.roles) : Array.isArray(d.people);
+  return ok ? d : null;
+}
+/* ---- Team link: the head waiter fills in who is coming (name + number per role) and sends it back ---- */
+function teamRequest(order, crew, biz, myPhone) {
+  return { t: 't', id: order.id, ev: order.event || '', date: order.date || '', venue: order.venue || '', rep: order.reportAt || '', dress: order.dress || '',
+    biz: biz || '', ph: waPhone(myPhone), roles: crew.filter(([, n]) => n > 0).map(([role, n]) => [role, n]) };
+}
+function teamReply(req, by, people) {
+  return { t: 'tr', id: req.id, by: String(by || '').slice(0, 60), people: people.filter(p => String(p.name || '').trim())
+    .map(p => [String(p.name).trim().slice(0, 60), String(p.phone || '').trim().slice(0, 20), String(p.role || '').slice(0, 40)]) };
+}
+const CREW_TO_ROLE = { 'Head cook': 'Cook', Waiters: 'Waiter', Frymen: 'Cook', 'Kitchen helpers': 'Helper', 'Washing (akkas)': 'Washer' };
+// Saves the team on the event. New people join the staff directory; known ones are matched by phone (or by name when there is no phone).
+function applyTeam(order, staff, rep, at = '', newId = () => Math.random().toString(36).slice(2)) {
+  let added = 0;
+  const members = rep.people.filter(p => Array.isArray(p) && String(p[0] || '').trim()).map(([name, phone, role]) => {
+    name = String(name).trim(); const ph = waPhone(phone);
+    let x = staff.find(y => (ph ? waPhone(y.phone) === ph : String(y.name).trim().toLowerCase() === name.toLowerCase()));
+    if (!x) { x = { id: newId(), name, phone: String(phone || ''), role: CREW_TO_ROLE[role] || 'Helper' }; staff.push(x); added++; }
+    return { staffId: x.id, role: String(role || '') };
+  });
+  order.team = { by: String(rep.by || ''), at, members };
+  return added;
 }
 function quoteReply(req, vendor, rows) {
   return { t: 'r', id: req.id, key: req.key, by: String(vendor || '').slice(0, 60), items: rows.map(r => [r.n, r.b, Math.max(0, +r.rate || 0), STATUSES.includes(r.st) ? r.st : 'matched', String(r.note || '').slice(0, 120)]) };
@@ -284,7 +310,7 @@ function costing(total, prices = {}, { staff = 0, other = 0, profit = 0, plates 
 }
 const rupees = n => '₹' + Math.round(n).toLocaleString('en-IN');
 
-if (typeof module !== 'undefined') module.exports = { toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, b64e, ICATS, SAMPLE };
+if (typeof module !== 'undefined') module.exports = { toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, b64e, teamRequest, teamReply, applyTeam, ICATS, SAMPLE };
 
 /* ---------------- UI ---------------- */
 const KEY = 'caterprep.v1';
@@ -393,7 +419,19 @@ function renderOps() {
   $('#adjCount').textContent = adj.length ? `· ${adj.length}` : '';
   $('#adjLog').innerHTML = adj.map((a, i) => `<div class="logrow"><span><b>${a.delta > 0 ? '+' : ''}${a.delta} ${esc(a.role)}</b> ${esc(a.reason || 'no reason given')} <small>${esc(a.at || '')}</small></span>
     <button type="button" class="rm" data-i="${i}" aria-label="Remove this change">✕</button></div>`).join('');
-  setOpts($('#dutyStaff'), S.staff.map(x => `<option value="${esc(x.id)}">${esc(x.name || 'Unnamed')} (${esc(x.role)})</option>`).join(''));
+  const inTeam = new Set((o.team?.members || []).map(m => m.staffId));
+  const team = (o.team?.members || []).map(m => ({ ...m, who: S.staff.find(x => x.id === m.staffId) })).filter(m => m.who);
+  $('#teamCount').textContent = team.length ? `· ${team.length} people` : '';
+  $('#teamBox').innerHTML = team.length
+    ? `<p class="muted small">From ${esc(o.team.by || 'head waiter')}${o.team.at ? ` at ${esc(o.team.at)}` : ''}. Tap <b>Ask team</b> again for an updated list.</p>` +
+      `<div class="ops tteam">${[...new Set([...crew.map(c => c[0]), ...team.map(m => m.role)])].filter(role => team.some(m => m.role === role)).map(role => {
+        const ms = team.filter(m => m.role === role), need = crew.find(c => c[0] === role)?.[1] || 0;
+        return `<div class="res-group"><p class="cat">${esc(role)}<span class="${need && ms.length < need ? 'miss' : ''}">${ms.length}${need ? ` of ${need}` : ''}</span></p><ul class="lines">${ms.map(m =>
+          `<li><div class="ln"><span>${esc(m.who.name)}</span><i></i><b>${esc(m.who.phone || '—')}</b></div></li>`).join('')}</ul></div>`;
+      }).join('')}</div>`
+    : `<p class="muted small">Nobody yet. Tap <b>Ask team</b> on the Staff lead row below: your head waiter fills in the name and number of everyone coming and sends it back.</p>`;
+  setOpts($('#dutyStaff'), [...S.staff].sort((a, b) => inTeam.has(b.id) - inTeam.has(a.id))
+    .map(x => `<option value="${esc(x.id)}">${inTeam.has(x.id) ? '★ ' : ''}${esc(x.name || 'Unnamed')} (${esc(x.role)})</option>`).join(''));
   setOpts($('#dutyPhase'), PHASES.map(p => `<option value="${p}">${cap(p)}</option>`).join(''));
   $('#dutyEmpty').hidden = S.staff.length > 0;
   const duty = (o.duty || []).map((d, i) => ({ ...d, i, who: S.staff.find(x => x.id === d.staffId) }));
@@ -405,7 +443,7 @@ function renderOps() {
     const q = o.quotes?.[m.key], bad = q ? q.items.filter(i => i.st !== 'matched').length : 0;
     return `<div class="vrow"><div><b>${esc(m.key)}</b>
     <small>${m.count} ${m.key === STAFF_LEAD ? 'role' : 'item'}${m.count === 1 ? '' : 's'} · ${m.phone ? `${m.who ? esc(m.who) + ' ' : ''}+${m.phone}` : 'no number saved'}${sent[m.key] ? ` · <span class="sent">✓ Sent ${esc(sent[m.key])}</span>` : ''}${q ? ` · <span class="${bad ? 'bad' : 'sent'}">Quote${q.by ? ' from ' + esc(q.by) : ''}${bad ? ` ⚠ ${bad}` : ' ✓'}</span>` : ''}</small></div>
-    <div class="vbtns">${m.key === STAFF_LEAD ? '' : `<button class="btn-ghost sm" data-act="quote" data-key="${esc(m.key)}">${t('Quote')}</button>`}<button class="btn-ghost sm" data-act="copy" data-key="${esc(m.key)}">${t('Copy')}</button>
+    <div class="vbtns">${m.key === STAFF_LEAD ? `<button class="btn-ghost sm" data-act="team" data-key="${esc(m.key)}">${t('Ask team')}</button>` : `<button class="btn-ghost sm" data-act="quote" data-key="${esc(m.key)}">${t('Quote')}</button>`}<button class="btn-ghost sm" data-act="copy" data-key="${esc(m.key)}">${t('Copy')}</button>
     <button class="btn-cta sm" data-act="send" data-key="${esc(m.key)}">${t(sent[m.key] ? 'Resend' : 'Send')}</button></div></div>`;
   }).join('') || '<div class="empty"><b>Nothing to send yet</b>Add dishes, or enter the guest count for the staff roster.</div>';
   renderEquip();
@@ -749,9 +787,16 @@ function renderVendorQuote(req) {
 // Applies a vendor's reply (link or whole pasted message) to the matching event on this phone.
 function applyReplyText(text) {
   const rep = parseLink(text);
-  if (!rep) return alert('No vendor reply link found. Paste the whole WhatsApp message from the vendor.');
+  if (!rep || (rep.t !== 'r' && rep.t !== 'tr')) return alert('No reply link found. Paste the whole WhatsApp message from the vendor or head waiter.');
   const targets = [S.cur, ...S.orders].filter(x => x.id === rep.id);
   if (!targets.length) return alert('This reply is for an event that is not on this phone.');
+  if (rep.t === 'tr') {
+    if (!confirm(`Add the team from ${rep.by || 'the head waiter'} to "${targets[0].event || 'event'}"?\n${rep.people.length} people. This replaces any earlier team list for this event.`)) return;
+    const at = new Date().toTimeString().slice(0, 5);
+    const added = targets.reduce((n, o) => n + applyTeam(o, S.staff, rep, at, uid), 0);
+    save(); renderAll();
+    return alert(`Team added: ${rep.people.length} people${added ? `, ${added} new in your Staff Directory` : ''}.${S.cur.id !== rep.id ? ' Open the order from Saved to see it.' : ''}`);
+  }
   const bad = rep.items.filter(i => i[3] !== 'matched').length;
   if (!confirm(`Add the quote from ${rep.by || 'the vendor'} to "${targets[0].event || 'event'}" (${rep.key})?\n${rep.items.length} items${bad ? `, ${bad} replaced or unavailable` : ''}.`)) return;
   const at = new Date().toTimeString().slice(0, 5);
@@ -770,6 +815,39 @@ function loadDemo() {
   save(); renderAll(); document.querySelector('[data-tab=order]').click();
 }
 
+/* ---- head waiter's team form (opened from a #team= link) ---- */
+function renderTeamForm(req) {
+  document.body.classList.add('vendor-mode');
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.id === 'tab-vendor'));
+  $('#actionbar').hidden = true;
+  const row = () => `<div class="trow"><input data-t="name" placeholder="${esc(t('Name'))}" aria-label="${esc(t('Name'))}" autocomplete="off">
+    <input data-t="phone" type="tel" inputmode="tel" placeholder="Phone" aria-label="WhatsApp number" autocomplete="off"></div>`;
+  $('#tab-vendor').innerHTML = `<div class="page-head"><div><p class="eyebrow">${esc(t('Team request'))}</p><h1>${esc(req.biz || 'Caterer')}</h1>
+    <p class="muted small">${esc(req.ev || 'Event')} · ${esc(fmtDate(req.date))}${req.venue ? ' · ' + esc(req.venue) : ''}${req.rep ? ` · ⏰ ${esc(req.rep)}` : ''}${req.dress ? ` · 👔 ${esc(req.dress)}` : ''}</p></div></div>
+    <div class="card"><label>${esc(t('Your name'))}<input id="tBy" autocomplete="name"></label>
+    <p class="muted small mt">Write the name and WhatsApp number of each person coming. Leave a row empty if you have fewer people.</p>
+    ${req.roles.map(([role, n]) => `<div class="tgroup" data-role="${esc(role)}"><p class="cat">${esc(role)}<span>need ${n}</span></p>
+      <div class="trows">${Array.from({ length: Math.min(+n || 0, 80) }, row).join('')}</div>
+      <button type="button" class="btn-ghost sm" data-add>+ ${esc(t('Add'))}</button></div>`).join('')}
+    <button id="tSend" type="button" class="btn-cta mt">${esc(t('Send team on WhatsApp'))}</button></div>`;
+  $('#tab-vendor').onclick = e => {
+    const b = e.target.closest('[data-add]'); if (!b) return;
+    b.previousElementSibling.insertAdjacentHTML('beforeend', row()); b.previousElementSibling.lastElementChild.querySelector('input').focus();
+  };
+  $('#tSend').onclick = () => {
+    const by = $('#tBy').value.trim();
+    if (!by) { $('#tBy').focus(); return alert('Please enter your name.'); }
+    const groups = [...document.querySelectorAll('.tgroup')].map(g => ({ role: g.dataset.role, need: +req.roles.find(r => r[0] === g.dataset.role)?.[1] || 0,
+      people: [...g.querySelectorAll('.trow')].map(r => ({ name: r.querySelector('[data-t=name]').value.trim(), phone: r.querySelector('[data-t=phone]').value.trim(), role: g.dataset.role })).filter(p => p.name) }));
+    const people = groups.flatMap(g => g.people);
+    if (!people.length) return alert('Please add at least one name.');
+    const lines = [`*TEAM - ${by}*`, `For: ${req.biz || 'Caterer'} · ${req.ev || 'Event'} · ${fmtDate(req.date)}`];
+    groups.forEach(g => { lines.push('', `*${g.role} (${g.people.length} of ${g.need}):*`, ...g.people.map((p, i) => `${i + 1}. ${p.name}${p.phone ? ` - ${p.phone}` : ''}`)); });
+    lines.push('', 'Tap to add this team to the caterer\'s app:', `${location.origin}${location.pathname}#crew=${b64e(teamReply(req, by, people))}`);
+    openWa(req.ph, lines.join('\n'));
+  };
+}
+
 /* ---- wire up ---- */
 function initUI() {
   load();
@@ -780,7 +858,7 @@ function initUI() {
     lang = e.target.value; try { localStorage.setItem('ak.lang', lang); } catch { /* language just won't be remembered */ }
     applyLang(); renderAll();
     const req = document.body.classList.contains('vendor-mode') && parseLink(location.hash);
-    if (req) renderVendorQuote(req);
+    if (req?.t === 'q') renderVendorQuote(req); else if (req?.t === 't') renderTeamForm(req);
   });
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
     document.querySelectorAll('.tabs button, .tab').forEach(x => x.classList.remove('active'));
@@ -807,6 +885,13 @@ function initUI() {
     const b = e.target.closest('button[data-key]'); if (!b) return;
     const m = dispatchList(S.cur, S.dishes, S.vendorList, S.biz, S.staff).find(x => x.key === b.dataset.key); if (!m) return;
     if (b.dataset.act === 'copy') return copyText(m.text, b);
+    if (b.dataset.act === 'team') {
+      if (!waPhone(S.myPhone) && !confirm('Add your WhatsApp number in Settings so the team list comes straight back to you.\n\nSend the team link anyway?')) return;
+      const o = S.cur, crew = crewCounts(staffPlan(o.guests, compute(o, S.dishes).parts.length), o.adjust);
+      const link = `${location.origin}${location.pathname}#team=${b64e(teamRequest(o, crew, S.biz, S.myPhone))}`;
+      return openWa(m.phone, [`*TEAM REQUEST - ${String(S.biz || "Abu's Kitchen").toUpperCase()}*`, `${o.event || 'Event'} · ${fmtDate(o.date)} · ${o.venue || '-'}`,
+        ...crew.filter(c => c[1] > 0).map(([k, n]) => `• ${k}: ${n}`), '', 'Please open this link, write the name and number of everyone coming, and tap Send:', link].join('\n'));
+    }
     if (b.dataset.act === 'quote') {
       if (!waPhone(S.myPhone) && !confirm('Add your WhatsApp number in Settings so the vendor\'s quote comes straight back to you.\n\nSend the quote link anyway?')) return;
       const link = `${location.origin}${location.pathname}#quote=${b64e(quoteRequest(S.cur, m, S.biz, S.myPhone))}`;
@@ -818,7 +903,7 @@ function initUI() {
     openWa(m.phone, m.text);
     sent[m.key] = new Date().toTimeString().slice(0, 5); save(); renderOps();
   });
-  $('#pasteReply').onclick = () => { const txt = prompt('Paste the vendor\'s whole WhatsApp quote message here:'); if (txt) applyReplyText(txt); };
+  $('#pasteReply').onclick = () => { const txt = prompt('Paste the whole WhatsApp reply from the vendor or head waiter here:'); if (txt) applyReplyText(txt); };
   $('#costInputs').addEventListener('input', e => { const k = e.target.dataset.c; if (k) { S.cur[k] = e.target.value; save(); renderCost(false); } });
   $('#priceRows').addEventListener('input', e => {
     const k = e.target.dataset.pk; if (!k) return;
@@ -973,7 +1058,8 @@ function initUI() {
   // Links opened from WhatsApp: a vendor filling in a quote, or the caterer receiving the vendor's reply.
   const link = parseLink(location.hash);
   if (link?.t === 'q') renderVendorQuote(link);
-  else if (link?.t === 'r') { const h = location.hash; history.replaceState(null, '', location.pathname); setTimeout(() => applyReplyText(h), 0); }
+  else if (link?.t === 't') renderTeamForm(link);
+  else if (link?.t === 'r' || link?.t === 'tr') { const h = location.hash; history.replaceState(null, '', location.pathname); setTimeout(() => applyReplyText(h), 0); }
 }
 
 if (typeof document !== 'undefined') initUI();

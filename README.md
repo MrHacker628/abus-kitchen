@@ -15,6 +15,7 @@ Live: **https://mrhacker628.github.io/abus-kitchen/**
 - **Costing (private):** enter each ingredient's price once (₹/kg, ₹/L, ₹/pc) plus staff wages, other costs and your profit %. It shows the cost per plate, what to charge per plate, the quote total and your profit. Prices are saved for next orders and included in backups.
 - **Per-vendor WhatsApp:** each vendor gets only their own list (Send or Copy), and the staff lead gets the duty roster. Several vendors per category with On/Off and Backup; categories with the same number go as one message. "Sent" times are shown so nobody gets it twice.
 - **Vendor quotes, no server:** "Quote" sends the vendor a link; they enter rates and mark items matched / replaced / unavailable, then send a reply link back. Opening or pasting the reply updates the costing and flags replacements.
+- **Team link:** "Ask team" on the Staff lead row sends the head waiter a link; he fills in the name and number of everyone coming and sends it back. The team shows on the event (e.g. "Waiters 18 of 20"), new people join the Staff Directory, and the duty roster lists them.
 - **Staff directory** with duty assignments per phase (prep, cooking, serving, cleanup, segregation, washing) and crew changes logged with a reason.
 - **Languages:** English, Hindi, Marathi, Konkani, Kannada (`i18n.js`). Vendor and staff WhatsApp messages stay in English.
 - **Help tab** with a sample wedding demo. To show a walkthrough video, set `HELP_VIDEO` in `app.js` to a YouTube embed link.
@@ -43,7 +44,7 @@ Then open http://localhost:8765.
 
 ## Publish an update (GitHub Pages)
 1. Change the files.
-2. In `sw.js`, bump the version: `abus-kitchen-v19` → `abus-kitchen-v20`.
+2. In `sw.js`, bump the version: `abus-kitchen-v20` → `abus-kitchen-v21`.
 3. Commit and push:
    ```
    git add -A
