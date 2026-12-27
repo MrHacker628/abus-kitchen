@@ -106,6 +106,19 @@ main { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; over
 .ops { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .9rem 1.4rem; margin-top: .6rem; }
 .ops .res-group { margin-bottom: 0; }
 #dispatch { margin-top: .6rem; }
+.cost-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .6rem; margin-top: .7rem; }
+.cost-sum > div { padding: .65rem .75rem; border: 1px solid var(--hair); border-radius: 10px; min-width: 0; }
+.cost-sum small { display: block; font-size: .66rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.cost-sum b { display: block; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.cost-sum span { font-size: .75rem; color: var(--muted); }
+#priceBox summary { cursor: pointer; font-weight: 700; padding: .5rem 0; }
+#priceBox summary span { color: var(--muted); font-weight: 400; }
+.prow { display: flex; align-items: center; gap: .75rem; padding: .5rem 0; border-bottom: 1px solid var(--hair); }
+.prow > div { flex: 1; min-width: 0; }
+.prow b { display: block; overflow-wrap: anywhere; }
+.prow small { color: var(--muted); font-size: .78rem; }
+.pin { flex: none; display: flex; align-items: center; gap: .3rem; font-size: .85rem; color: var(--muted); }
+.pin input { width: 84px; height: 38px; padding: 0 .5rem; }
 .vrow { display: flex; align-items: center; gap: .75rem; padding: .65rem 0; border-bottom: 1px solid var(--hair); }
 .vrow > div { flex: 1; min-width: 0; }
 .vrow b { display: block; overflow-wrap: anywhere; }

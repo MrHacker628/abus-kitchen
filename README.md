@@ -10,6 +10,7 @@ Live: **https://mrhacker628.github.io/abus-kitchen/**
 - **Guest count** sets all plate-based dishes at once (dishes changed by hand keep their number).
 - **Staff & logistics** from the guest count: head cook, waiters (1 per 32), frymen (1 per 250), helpers (1 per 150), washing staff (1 per 200), tempo trips, chafing dishes, plate & cup sets (+15%), drinking water.
 - **Kitchen PDF** and WhatsApp share.
+- **Costing (private):** enter each ingredient's price once (₹/kg, ₹/L, ₹/pc) plus staff wages, other costs and your profit %. It shows the cost per plate, what to charge per plate, the quote total and your profit. Prices are saved for next orders and included in backups.
 - **Per-vendor WhatsApp:** each vendor gets only their own list, and the staff lead gets the duty roster. Save numbers in Settings; categories with the same number go as one message. "Sent" times are shown so nobody gets it twice.
 
 ## The logo
@@ -35,7 +36,7 @@ Then open http://localhost:8765.
 
 ## Publish an update (GitHub Pages)
 1. Change the files.
-2. In `sw.js`, bump the version: `abus-kitchen-v15` → `abus-kitchen-v16`.
+2. In `sw.js`, bump the version: `abus-kitchen-v16` → `abus-kitchen-v17`.
 3. Commit and push:
    ```
    git add -A

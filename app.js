@@ -178,7 +178,23 @@ function dispatchList(order, dishes, vendors = {}, biz = "Abu's Kitchen") {
   return out;
 }
 
-if (typeof module !== 'undefined') module.exports = { toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, SAMPLE };
+// Costing: prices are ₹ per kg / L / pc, saved once per item (name + base unit) and reused for every order.
+const priceKey = l => l.name.trim().toLowerCase() + '|' + l.b;
+const PRICE_UNIT = { g: 'kg', ml: 'L', pcs: 'pc' };
+function costing(total, prices = {}, { staff = 0, other = 0, profit = 0, plates = 0 } = {}) {
+  const lines = total.map(l => {
+    const rate = Math.max(0, +prices[priceKey(l)] || 0);
+    return { ...l, rate, amount: rate * (l.b === 'pcs' ? Math.ceil(l.q - 1e-9) : l.q / 1000) };
+  });
+  const food = lines.reduce((s, l) => s + l.amount, 0);
+  const cost = food + Math.max(0, +staff || 0) + Math.max(0, +other || 0);
+  const quote = cost * (1 + Math.max(0, +profit || 0) / 100);
+  return { lines, missing: lines.filter(l => !l.rate).length, food, cost, quote, profit: quote - cost,
+    perPlate: plates ? cost / plates : 0, pricePerPlate: plates ? quote / plates : 0 };
+}
+const rupees = n => '₹' + Math.round(n).toLocaleString('en-IN');
+
+if (typeof module !== 'undefined') module.exports = { toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, SAMPLE };
 
 /* ---------------- UI ---------------- */
 const KEY = 'caterprep.v1';
@@ -189,7 +205,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const opts = (list, sel) => list.map(v => `<option${v === sel ? ' selected' : ''}>${esc(v)}</option>`).join('');
 const dishById = id => S.dishes.find(d => d.id === id);
 const blankOrder = () => ({ id: uid(), event: '', date: new Date().toISOString().slice(0, 10), venue: '', time: '', items: [],
-  guests: '', deliverBy: '', deliverTo: '', reportAt: '', dress: '', sent: {} });
+  guests: '', deliverBy: '', deliverTo: '', reportAt: '', dress: '', sent: {}, staffCost: '', otherCost: '', profit: 30 });
 // Order text fields bound to inputs (older saved orders simply lack the newer ones).
 const FIELDS = [['#oEvent', 'event'], ['#oDate', 'date'], ['#oVenue', 'venue'], ['#oTime', 'time'], ['#oDeliverBy', 'deliverBy'], ['#oDeliverTo', 'deliverTo'], ['#oReport', 'reportAt'], ['#oDress', 'dress']];
 const VENDOR_FIELDS = [['Produce', 'Vegetables & produce'], ['Meat', 'Meat & seafood'], ['Grocery', 'Grocery / kirana'], ['Spices', 'Spices & masala'], ['Dairy', 'Dairy'], ['Disposables', 'Disposables'], ['Staff', 'Staff lead (duty roster)']];
@@ -198,6 +214,7 @@ function load() {
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch { S = null; }
   if (!S || !Array.isArray(S.dishes)) S = { biz: "Abu's Kitchen", dishes: structuredClone(SAMPLE), orders: [], cur: blankOrder() };
   S.vendors ||= {};
+  S.prices ||= {};
 }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
@@ -249,8 +266,33 @@ function renderOps() {
     <button class="btn-cta sm" data-key="${esc(m.key)}">${sent[m.key] ? 'Resend' : 'Send'}</button></div>`).join('')
     || '<div class="empty"><b>Nothing to send yet</b>Add dishes, or enter the guest count for the staff roster.</div>';
 }
+// Plates to divide the cost by: the guest count, else the biggest plate dish.
+const costPlates = parts => +S.cur.guests || Math.max(0, ...parts.filter(p => p.dish.unit === 'plates').map(p => p.qty));
+function renderCost(rows = true) {
+  const { parts, total } = compute(S.cur, S.dishes), plates = costPlates(parts), o = S.cur;
+  const c = costing(total, S.prices, { staff: o.staffCost, other: o.otherCost, profit: o.profit ?? 30, plates });
+  document.querySelectorAll('#costInputs [data-c]').forEach(el => { if (el !== document.activeElement) el.value = o[el.dataset.c] ?? (el.dataset.c === 'profit' ? 30 : ''); });
+  $('#costPill').textContent = parts.length ? `Cost ${rupees(c.cost)}` : 'Private';
+  $('#priceMissing').textContent = c.missing ? `· ${c.missing} without price` : total.length ? '· all priced' : '';
+  const stat = (k, v, sub = '') => `<div><small>${k}</small><b>${v}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
+  $('#costSum').innerHTML = !parts.length ? '<div class="empty"><b>No menu yet</b>Add dishes to see what the event costs you.</div>'
+    : `<div class="cost-sum">${stat('Ingredients', rupees(c.food), c.missing ? `${c.missing} item${c.missing === 1 ? '' : 's'} not priced` : 'all priced')}
+      ${stat('Total cost', rupees(c.cost), 'with staff & other')}
+      ${plates ? stat('Cost per plate', rupees(c.perPlate), `for ${plates} plates`) : stat('Cost per plate', '—', 'enter guests')}
+      ${plates ? stat('Charge per plate', rupees(c.pricePerPlate), `profit ${+(o.profit ?? 30) || 0}%`) : stat('Charge per plate', '—', 'enter guests')}
+      ${stat('Quote total', rupees(c.quote))}
+      ${stat('Your profit', rupees(c.profit))}</div>`;
+  if (!rows) {
+    c.lines.forEach(l => { const el = document.querySelector(`#priceRows [data-pk="${CSS.escape(priceKey(l))}"]`); if (el) el.closest('.prow').querySelector('small').textContent = `${fmt(l.q, l.b)} · ${l.rate ? rupees(l.amount) : 'no price'}`; });
+    return;
+  }
+  $('#priceRows').innerHTML = c.lines.map(l => `<div class="prow"><div><b>${esc(l.name)}</b><small>${fmt(l.q, l.b)} · ${l.rate ? rupees(l.amount) : 'no price'}</small></div>
+    <span class="pin">₹<input type="number" min="0" step="any" inputmode="decimal" data-pk="${esc(priceKey(l))}" value="${l.rate || ''}" aria-label="${esc(l.name)} price per ${PRICE_UNIT[l.b] || l.b}">/${PRICE_UNIT[l.b] || l.b}</span></div>`).join('')
+    || '<p class="muted small">Add dishes to list their ingredients here.</p>';
+}
 function renderResults() {
   renderOps();
+  renderCost();
   const { parts, total } = compute(S.cur, S.dishes);
   const plates = parts.filter(p => p.dish.unit === 'plates').reduce((s, p) => s + p.qty, 0);
   const kg = parts.filter(p => p.dish.unit === 'kg').reduce((s, p) => s + p.qty, 0);
@@ -403,7 +445,7 @@ async function sendWhatsApp() {
 
 /* ---- backup ---- */
 function exportBackup() {
-  const blob = new Blob([JSON.stringify({ app: 'caterprep-goa', version: 1, biz: S.biz, vendors: S.vendors, dishes: S.dishes, orders: S.orders }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ app: 'caterprep-goa', version: 1, biz: S.biz, vendors: S.vendors, prices: S.prices, dishes: S.dishes, orders: S.orders }, null, 2)], { type: 'application/json' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `abus-kitchen-backup-${new Date().toISOString().slice(0, 10)}.json` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -421,6 +463,7 @@ async function importBackup(file) {
   merge(S.dishes, dishes); merge(S.orders, orders);
   if (data.biz) S.biz = String(data.biz);
   if (data.vendors && typeof data.vendors === 'object') for (const [k] of VENDOR_FIELDS) if (typeof data.vendors[k] === 'string') S.vendors[k] = data.vendors[k];
+  if (data.prices && typeof data.prices === 'object') for (const [k, v] of Object.entries(data.prices)) if (+v > 0) S.prices[k] = +v;
   save(); renderAll(); alert('Backup imported.');
 }
 
@@ -456,6 +499,12 @@ function initUI() {
     const url = `https://wa.me/${m.phone}?text=` + encodeURIComponent(m.text);
     if (!window.open(url, '_blank')) location.href = url;
     sent[m.key] = new Date().toTimeString().slice(0, 5); save(); renderOps();
+  });
+  $('#costInputs').addEventListener('input', e => { const k = e.target.dataset.c; if (k) { S.cur[k] = e.target.value; save(); renderCost(false); } });
+  $('#priceRows').addEventListener('input', e => {
+    const k = e.target.dataset.pk; if (!k) return;
+    const v = +e.target.value; if (v > 0) S.prices[k] = v; else delete S.prices[k];
+    save(); renderCost(false);
   });
   $('#vendorFields').addEventListener('input', e => { const k = e.target.dataset.v; if (k) { S.vendors[k] = e.target.value.trim(); save(); renderOps(); } });
   document.addEventListener('click', e => { const a = e.target.closest('[data-goto]'); if (a) { e.preventDefault(); document.querySelector(`[data-tab=${a.dataset.goto}]`).click(); } });

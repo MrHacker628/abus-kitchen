@@ -102,6 +102,18 @@
       </div>
 
       <div class="card">
+        <div class="card-head"><h2>Costing</h2><span id="costPill" class="pill">Private</span></div>
+        <p class="muted small">Only for you: never in the PDF or WhatsApp. Ingredient prices are saved for your next orders.</p>
+        <div id="costSum"></div>
+        <div id="costInputs" class="grid dense mt">
+          <label>Staff wages ₹<input data-c="staffCost" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></label>
+          <label>Other costs ₹<input data-c="otherCost" type="number" min="0" step="any" inputmode="decimal" placeholder="Gas, tempo, rent"></label>
+          <label>Profit on cost %<input data-c="profit" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></label>
+        </div>
+        <details id="priceBox" class="mt"><summary>Ingredient prices <span id="priceMissing"></span></summary><div id="priceRows"></div></details>
+      </div>
+
+      <div class="card">
         <div class="card-head"><h2>Send to Vendors &amp; Staff</h2></div>
         <p class="muted small">Each vendor gets only their own list on WhatsApp. Save their numbers in <a href="#" data-goto="settings">Settings</a>.</p>
         <div class="grid dense mt">

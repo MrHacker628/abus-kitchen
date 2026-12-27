@@ -1,6 +1,6 @@
 // Run: node test.js  (checks scaling, unit conversion, consolidation)
 const assert = require('assert');
-const { fmt, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, SAMPLE } = require('./app.js');
+const { fmt, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, SAMPLE } = require('./app.js');
 
 assert.equal(fmt(1500, 'g'), '1.5 kg');
 assert.equal(fmt(2000, 'ml'), '2 L');
@@ -50,5 +50,17 @@ assert.match(by('Disposables').text, /Plate & cup sets: 690/);
 assert.match(by('Staff lead').text, /Waiters: 19/);
 assert.match(by('Staff lead').text, /Reporting:\* 15:30/);
 assert.deepEqual(dispatchList({ items: [] }, SAMPLE), [], 'nothing to send for an empty order');
+
+// Costing: ₹/kg on weight items, ₹/pc on pieces, staff + other added, profit on top of cost
+const lst = [{ name: 'Onions', b: 'g', q: 36000 }, { name: 'Oil', b: 'ml', q: 2500 }, { name: 'Eggs', b: 'pcs', q: 29.2 }, { name: 'Salt', b: 'g', q: 500 }];
+const c = costing(lst, { 'onions|g': 30, 'oil|ml': 160, 'eggs|pcs': 7 }, { staff: 5000, other: '1000', profit: 25, plates: 100 });
+assert.equal(c.food, 36 * 30 + 2.5 * 160 + 30 * 7);   // 1080 + 400 + 210 (29.2 eggs -> 30)
+assert.equal(c.missing, 1, 'salt has no price');
+assert.equal(c.cost, 1690 + 6000);
+assert.equal(c.quote, 7690 * 1.25);
+assert.equal(c.perPlate, 76.9);
+assert.equal(+c.pricePerPlate.toFixed(3), 96.125);
+assert.equal(costing([], {}, {}).perPlate, 0, 'no plates -> no per-plate figure');
+assert.equal(rupees(123456.6), '₹1,23,457');
 
 console.log('all tests passed');
