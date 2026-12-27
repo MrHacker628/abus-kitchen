@@ -1,0 +1,14 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Reply inbox: a reply is stored under a random 24-letter code that only the caterer's link knows.
+    // No listing, no editing: anyone may create one reply per code, and whoever has the code may read or delete it.
+    match /replies/{code} {
+      allow get, delete: if code.matches('[A-Za-z0-9]{24}');
+      allow create: if code.matches('[A-Za-z0-9]{24}')
+        && request.resource.data.keys().hasOnly(['p'])
+        && request.resource.data.p is string
+        && request.resource.data.p.size() < 60000;
+    }
+  }
+}

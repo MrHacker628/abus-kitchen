@@ -777,7 +777,8 @@ function renderVendorQuote(req) {
     const rs = rows(), by = $('#qBy').value.trim();
     if (!by) { $('#qBy').focus(); return alert('Please enter your name or shop name.'); }
     if (rs.some(r => r.st !== 'unavailable' && !r.rate) && !confirm('Some items have no rate. Send anyway?')) return;
-    const link = `${location.origin}${location.pathname}#reply=${b64e(quoteReply(req, by, rs))}`;
+    const hash = `#reply=${b64e(quoteReply(req, by, rs))}`, link = location.origin + location.pathname + hash;
+    inboxPost(req, hash);
     const lines = [`*QUOTE - ${by}*`, `For: ${req.biz || 'Caterer'} · ${req.ev || 'Event'} · ${fmtDate(req.date)}`, ''];
     rs.forEach(r => lines.push(r.st === 'unavailable' ? `• ${r.n}: NOT AVAILABLE`
       : `• ${r.n}: ₹${r.rate}/${unit(r.b)} = ${rupees(sub(r))}${r.st === 'replaced' ? ` (REPLACED: ${r.note || 'see note'})` : ''}`));
@@ -786,28 +787,70 @@ function renderVendorQuote(req) {
   };
 }
 // Applies a vendor's reply (link or whole pasted message) to the matching event on this phone.
-function applyReplyText(text) {
+function applyReplyText(text, auto = false) {
+  const ask = m => auto || confirm(m), tell = m => (auto ? toast(m) : alert(m));
   const rep = parseLink(text);
+  if (auto && !rep) return false;
   if (!rep || (rep.t !== 'r' && rep.t !== 'tr')) return alert('No reply link found. Paste the whole WhatsApp message from the vendor or head waiter.');
   let targets = [S.cur, ...S.orders].filter(x => x.id === rep.id);
   // e.g. the request was sent from another device, or the order was started again with "New"
   if (!targets.length) {
+    if (auto) return false;
     if (!confirm(`The event this reply was made for is not on this phone.\n\nAdd it to the order on screen ("${S.cur.event || 'Untitled'}") instead?`)) return;
     targets = [S.cur];
   }
   if (rep.t === 'tr') {
-    if (!confirm(`Add the team from ${rep.by || 'the head waiter'} to "${targets[0].event || 'event'}"?\n${rep.people.length} people. This replaces any earlier team list for this event.`)) return;
+    if (!ask(`Add the team from ${rep.by || 'the head waiter'} to "${targets[0].event || 'event'}"?\n${rep.people.length} people. This replaces any earlier team list for this event.`)) return;
     const at = new Date().toTimeString().slice(0, 5);
     const added = targets.reduce((n, o) => n + applyTeam(o, S.staff, rep, at, uid), 0);
     save(); renderAll();
-    return alert(`Team added: ${rep.people.length} people${added ? `, ${added} new in your Staff Directory` : ''}.${targets.includes(S.cur) ? '' : ' Open the order from Saved to see it.'}`);
+    return tell(`✓ Team from ${rep.by || 'head waiter'}: ${rep.people.length} people${added ? `, ${added} new in your Staff Directory` : ''}.${targets.includes(S.cur) ? '' : ' Open the order from Saved to see it.'}`);
   }
   const bad = rep.items.filter(i => i[3] !== 'matched').length;
-  if (!confirm(`Add the quote from ${rep.by || 'the vendor'} to "${targets[0].event || 'event'}" (${rep.key})?\n${rep.items.length} items${bad ? `, ${bad} replaced or unavailable` : ''}.`)) return;
+  if (!ask(`Add the quote from ${rep.by || 'the vendor'} to "${targets[0].event || 'event'}" (${rep.key})?\n${rep.items.length} items${bad ? `, ${bad} replaced or unavailable` : ''}.`)) return;
   const at = new Date().toTimeString().slice(0, 5);
   targets.forEach(o => applyReply(o, rep, at));
   save(); renderOrder(); renderOrders();
-  if (!targets.includes(S.cur)) alert('Added to the saved order. Open it from Saved to see the new costing.');
+  if (auto) toast(`✓ Quote from ${rep.by || 'vendor'} added${targets.includes(S.cur) ? '' : ` to "${targets[0].event || 'saved order'}"`}${bad ? ` · ⚠ ${bad} replaced/unavailable` : ''}`);
+  else if (!targets.includes(S.cur)) alert('Added to the saved order. Open it from Saved to see the new costing.');
+  return true;
+}
+function toast(msg) {
+  const el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = msg;
+  document.body.append(el); setTimeout(() => el.remove(), 6000);
+}
+
+/* ---- Reply inbox: a vendor's / head waiter's Send also drops the reply in Firebase, and this app picks it up by itself.
+   The WhatsApp link stays as the backup. Only the reply sits online, under a random 24-letter code, until it is picked up. ---- */
+const FB = 'https://firestore.googleapis.com/v1/projects/abus-kitchen-bd56d/databases/(default)/documents/replies/';
+const FB_KEY = 'AIzaSyA9OjHd3VeDkhs0TyY-saIdXDGOY3bcvFY'; // public by design: the Firestore rules decide what is allowed
+const TOK = /^[A-Za-z0-9]{24}$/;
+const newTok = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), b => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'[b % 62]).join('');
+function inboxAsk(order, req) { req.tok = newTok(); (order.inbox ||= []).push({ tok: req.tok, at: Date.now() }); save(); return req; }
+function inboxPost(req, hash) {
+  if (!TOK.test(req.tok || '')) return; // links sent before the inbox existed
+  fetch(`${FB}?documentId=${req.tok}&key=${FB_KEY}`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: { p: { stringValue: hash } } }) }).catch(() => {});
+}
+let inboxBusy = false;
+async function checkInbox() {
+  if (inboxBusy || document.hidden || !navigator.onLine || document.body.classList.contains('vendor-mode')) return;
+  const all = [S.cur, ...S.orders], toks = [...new Map(all.flatMap(o => o.inbox || []).map(x => [x.tok, x])).values()];
+  if (!toks.length) return;
+  inboxBusy = true;
+  const done = new Set();
+  try {
+    for (const x of toks) {
+      const res = await fetch(`${FB}${x.tok}?key=${FB_KEY}`).catch(() => null);
+      if (res?.ok) {
+        const p = (await res.json()).fields?.p?.stringValue;
+        if (p) applyReplyText(p, true);
+        fetch(`${FB}${x.tok}?key=${FB_KEY}`, { method: 'DELETE' }).catch(() => {});
+        done.add(x.tok);
+      } else if (res?.status === 404 && Date.now() - x.at > 30 * 864e5) done.add(x.tok); // nobody answered in 30 days
+    }
+  } finally { inboxBusy = false; }
+  if (done.size) { all.forEach(o => { if (o.inbox) o.inbox = o.inbox.filter(x => !done.has(x.tok)); }); save(); }
 }
 function loadDemo() {
   if (!confirm('Load the sample wedding? It replaces the order on screen (your saved orders are kept).')) return;
@@ -848,7 +891,9 @@ function renderTeamForm(req) {
     if (!people.length) return alert('Please add at least one name.');
     const lines = [`*TEAM - ${by}*`, `For: ${req.biz || 'Caterer'} · ${req.ev || 'Event'} · ${fmtDate(req.date)}`];
     groups.forEach(g => { lines.push('', `*${g.role} (${g.people.length} of ${g.need}):*`, ...g.people.map((p, i) => `${i + 1}. ${p.name}${p.phone ? ` - ${p.phone}` : ''}`)); });
-    lines.push('', 'Tap to add this team to the caterer\'s app:', `${location.origin}${location.pathname}#crew=${b64e(teamReply(req, by, people))}`);
+    const hash = `#crew=${b64e(teamReply(req, by, people))}`;
+    inboxPost(req, hash);
+    lines.push('', 'Tap to add this team to the caterer\'s app:', location.origin + location.pathname + hash);
     openWa(req.ph, lines.join('\n'));
   };
 }
@@ -893,13 +938,13 @@ function initUI() {
     if (b.dataset.act === 'team') {
       if (!waPhone(S.myPhone) && !confirm('Add your WhatsApp number in Settings so the team list comes straight back to you.\n\nSend the team link anyway?')) return;
       const o = S.cur, crew = crewCounts(staffPlan(o.guests, compute(o, S.dishes).parts.length), o.adjust);
-      const link = `${location.origin}${location.pathname}#team=${b64e(teamRequest(o, crew, S.biz, S.myPhone))}`;
+      const link = `${location.origin}${location.pathname}#team=${b64e(inboxAsk(o, teamRequest(o, crew, S.biz, S.myPhone)))}`;
       return openWa(m.phone, [`*TEAM REQUEST - ${String(S.biz || "Abu's Kitchen").toUpperCase()}*`, `${o.event || 'Event'} · ${fmtDate(o.date)} · ${o.venue || '-'}`,
         ...crew.filter(c => c[1] > 0).map(([k, n]) => `• ${k}: ${n}`), '', 'Please open this link, write the name and number of everyone coming, and tap Send:', link].join('\n'));
     }
     if (b.dataset.act === 'quote') {
       if (!waPhone(S.myPhone) && !confirm('Add your WhatsApp number in Settings so the vendor\'s quote comes straight back to you.\n\nSend the quote link anyway?')) return;
-      const link = `${location.origin}${location.pathname}#quote=${b64e(quoteRequest(S.cur, m, S.biz, S.myPhone))}`;
+      const link = `${location.origin}${location.pathname}#quote=${b64e(inboxAsk(S.cur, quoteRequest(S.cur, m, S.biz, S.myPhone)))}`;
       return openWa(m.phone, [`*QUOTE REQUEST - ${String(S.biz || "Abu's Kitchen").toUpperCase()}*`, `${S.cur.event || 'Event'} · ${fmtDate(S.cur.date)}`, `${m.count} items (${m.key})`, '',
         'Please open this link, fill in your rates and tap Send:', link].join('\n'));
     }
@@ -1072,6 +1117,8 @@ function initUI() {
     else if (link?.t === 'r' || link?.t === 'tr') { const h = location.hash; history.replaceState(null, '', location.pathname); setTimeout(() => applyReplyText(h), 0); }
   };
   openLink();
+  checkInbox(); setInterval(checkInbox, 20000);
+  document.addEventListener('visibilitychange', checkInbox); addEventListener('online', checkInbox);
   addEventListener('hashchange', openLink); // the app was already open: only the #part of the address changes, the page does not reload
 }
 
