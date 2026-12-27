@@ -1,5 +1,5 @@
 // Bump CACHE when you deploy changes so old files are cleared.
-const CACHE = 'abus-kitchen-v18';
+const CACHE = 'abus-kitchen-v19';
 const LOCAL = ['./', 'index.html', 'styles.css', 'app.js', 'i18n.js', 'manifest.json', 'icons/monogram-128.png', 'icons/favicon-64.png', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 const CDN = [
   'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js',
@@ -7,7 +7,8 @@ const CDN = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(LOCAL).then(() => c.addAll(CDN).catch(() => {}))));
+  // cache: 'reload' skips the browser's HTTP cache (GitHub Pages keeps files 10 min), so a new version never stores old files.
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(LOCAL.map(u => new Request(u, { cache: 'reload' }))).then(() => c.addAll(CDN).catch(() => {}))));
   self.skipWaiting();
 });
 
@@ -21,7 +22,8 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   e.respondWith(caches.open(CACHE).then(async c => {
     const hit = await c.match(e.request, { ignoreSearch: true });
-    const net = fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }).catch(() => hit);
+    const fresh = new URL(e.request.url).origin === location.origin ? new Request(e.request.url, { cache: 'no-cache' }) : e.request; // revalidate our own files
+    const net = fetch(fresh).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }).catch(() => hit);
     return hit || net;
   }));
 });

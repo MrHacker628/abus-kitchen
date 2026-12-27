@@ -305,7 +305,6 @@ dialog h3 small { font: 500 .8rem var(--sans); }
 @media (min-width: 980px) {
   #tab-order.active { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 0 1.25rem; align-items: start; }
   #tab-order .hero, #tab-order .kpis { grid-column: 1 / -1; }
-  #tab-order .col:last-of-type .card { position: sticky; top: 0; max-height: calc(100dvh - var(--header-h) - var(--bar-h) - 2.6rem); overflow: auto; }
 }
 @media (max-width: 760px) {
   :root { --header-h: 56px; }
