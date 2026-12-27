@@ -49,7 +49,7 @@ Then open http://localhost:8765.
 
 ## Publish an update (GitHub Pages)
 1. Change the files.
-2. In `sw.js`, bump the version: `abus-kitchen-v25` → `abus-kitchen-v26`.
+2. In `sw.js`, bump the version: `abus-kitchen-v26` → `abus-kitchen-v27`.
 3. Commit and push:
    ```
    git add -A
