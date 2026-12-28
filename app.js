@@ -110,6 +110,7 @@ function consolidate(lines) {
   const rank = c => { const i = ICATS.indexOf(c); return i < 0 ? 99 : i; };
   return [...m.values()].sort((a, b) => rank(a.cat) - rank(b.cat) || a.name.localeCompare(b.name));
 }
+const haveKey = l => l.name.trim().toLowerCase() + '|' + l.b;
 function compute(order, dishes) {
   const parts = order.items
     .map(it => ({ dish: dishes.find(d => d.id === it.dishId), qty: +it.qty || 0 }))
@@ -199,7 +200,7 @@ function fmtDate(d) {
 }
 // One WhatsApp message per vendor (categories sharing a number are merged) + a duty roster for the staff lead.
 function dispatchList(order, dishes, vendors = [], biz = "Abu's Kitchen", staff = []) {
-  const { parts, total, equip } = compute(order, dishes);
+  const { parts, equip, total: all } = compute(order, dishes), total = all.filter(l => !order.have?.[haveKey(l)]); // ticked "have it" = not ordered
   const g = Math.round(+order.guests || 0), plan = staffPlan(g, parts.length), forG = g ? ` (${g} guests)` : '';
   const head = title => [`*${title} - ${String(biz || "Abu's Kitchen").toUpperCase()}*`, `📅 *Date:* ${fmtDate(order.date)}`];
   const disp = equip.filter(e => e.category === 'disposable');
@@ -601,12 +602,14 @@ function renderResults() {
   $('#pdfBtn').disabled = $('#waBtn').disabled = !parts.length;
   if (!parts.length) { $('#results').innerHTML = '<div class="empty"><b>Nothing to prep yet</b>Add dishes with a quantity to see scaled ingredients.</div>'; return; }
   const row = l => `<li><div class="ln"><span>${esc(l.name)}</span><i></i><b>${fmt(l.q, l.b)}</b></div>${l.note ? `<small>${esc(l.note)}</small>` : ''}</li>`;
+  // Market list: tick what is already in the kitchen so vendor orders and quote requests leave it out.
+  const have = l => { const k = haveKey(l), on = !!S.cur.have?.[k]; return `<li class="${on ? 'have' : ''}"><div class="ln"><label class="havebox"><input type="checkbox" data-have="${esc(k)}"${on ? ' checked' : ''} aria-label="Already have ${esc(l.name)}"><span>${esc(l.name)}</span></label><i></i><b>${on ? '✓ in stock · ' : ''}${fmt(l.q, l.b)}</b></div></li>`; };
   $('#results').innerHTML = view === 'dish'
     ? parts.map(p => `<div class="res-group"><h3><span>${dot(p.dish.cat)}${esc(p.dish.name)}</span><small>${p.qty} ${p.dish.unit}</small></h3><ul class="lines">${p.lines.map(row).join('')}</ul></div>`).join('')
     : `<div class="res-total"><span>Combined for <b>${totalsLine(parts)}</b></span><span><b>${total.length}</b> items</span></div>` +
       [...new Set(total.map(l => l.cat))].map(c => {
         const ls = total.filter(l => l.cat === c);
-        return `<div class="res-group"><p class="cat">${esc(c)}<span>${ls.length}</span></p><ul class="lines">${ls.map(row).join('')}</ul></div>`;
+        return `<div class="res-group"><p class="cat">${esc(c)}<span>${ls.length}</span></p><ul class="lines">${ls.map(have).join('')}</ul></div>`;
       }).join('');
 }
 
@@ -641,7 +644,7 @@ function renderOrders() {
     <div class="acts"><button data-act="load" data-id="${esc(o.id)}" class="btn-outline sm">${esc(t('Open Order'))}</button>
     <button data-act="cancel" data-id="${esc(o.id)}" class="btn-ghost sm">${esc(t(o.status === 'cancelled' ? 'Restore' : 'Cancel order'))}</button>
     <button data-act="del" data-id="${esc(o.id)}" class="btn-ghost btn-danger sm">${esc(t('Delete'))}</button></div></div>`).join('')
-    || '<div class="empty"><b>No saved orders on this device</b>Tap “Save” on the Order tab. Orders are kept on each phone or computer separately: to see your phone\'s orders here, use Settings → Export Backup on the phone, then Import Backup here.</div>';
+    || '<div class="empty"><b>No saved orders on this device</b>Tap “Save” on the Order tab. To see the same orders on your phone and laptop, tap Log in at the top and use the same email and password on both.</div>';
 }
 
 // Month calendar of saved orders: a gold dot per event, struck-through grey when cancelled, red when two events share a day.
@@ -1330,8 +1333,14 @@ function initUI() {
   });
   $('#pdfBtn').onclick = () => { const doc = buildPdf(); if (doc) doc.save(pdfName()); };
   $('#waBtn').onclick = sendWhatsApp;
+  $('#results').addEventListener('change', e => {
+    const k = e.target.dataset.have; if (k == null) return;
+    S.cur.have ||= {}; e.target.checked ? (S.cur.have[k] = 1) : delete S.cur.have[k];
+    save(); renderOrder();
+  });
   $('#saveOrder').onclick = () => {
-    const i = S.orders.findIndex(o => o.id === S.cur.id), copy = structuredClone(S.cur);
+    if (S.gone?.includes(S.cur.id)) S.cur.id = uid(); // this order was deleted earlier: save it as a new one, or sync would drop it again
+    const i =S.orders.findIndex(o => o.id === S.cur.id), copy = structuredClone(S.cur);
     i >= 0 ? (S.orders[i] = copy) : S.orders.unshift(copy);
     save(); renderOrders(); alert('Order saved.');
   };
@@ -1448,6 +1457,12 @@ function initUI() {
   checkInbox(); setInterval(checkInbox, 20000);
   renderAuth(); cloudSync();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) cloudSync(); }); addEventListener('online', () => cloudSync());
+  setInterval(() => { if (!document.hidden) cloudSync(); }, 60000); // picks up deletes and saves from the other device while both are open
+  // The app open in two windows (a WhatsApp link opens a new one): take the other window's save, so this one never writes over it with old data.
+  addEventListener('storage', e => {
+    if (e.key === KEY && e.newValue) { load(); renderAll(); }
+    if (e.key === AUTH_KEY) { try { auth = JSON.parse(e.newValue); } catch { auth = null; } renderAuth(); }
+  });
   const moreOpen = on => { $('#moreMenu').hidden = !on; $('#moreBtn').setAttribute('aria-expanded', on); };
   $('#moreBtn').onclick = e => { e.stopPropagation(); moreOpen($('#moreMenu').hidden); };
   $('#moreMenu').onclick = e => { const b = e.target.closest('[data-go]'); if (b) { moreOpen(false); document.querySelector(`[data-tab=${b.dataset.go}]`).click(); } };

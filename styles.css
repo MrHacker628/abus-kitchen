@@ -268,6 +268,10 @@ h3 > .dot, .res-group h3 .dot { margin-right: .5rem; vertical-align: .1em; }
 .lines li { padding: .45rem 0; border-bottom: 1px solid var(--hair); }
 .ln { display: flex; align-items: baseline; gap: .5rem; }
 .ln span { min-width: 0; overflow-wrap: anywhere; }
+.havebox { flex-direction: row; align-items: center; gap: .5rem; font: inherit; letter-spacing: normal; text-transform: none; color: inherit; cursor: pointer; }
+.havebox input { appearance: auto; -webkit-appearance: checkbox; width: 1.15rem; height: 1.15rem; min-height: 0; padding: 0; margin: 0; flex: none; accent-color: var(--gold-ink); box-shadow: none; }
+.have .ln span, .have .ln b { color: var(--muted); }
+.have .ln span { text-decoration: line-through; }
 .ln i { flex: 1; min-width: 1rem; border-bottom: 1.5px dotted #CFC5B5; transform: translateY(-.28em); }
 .ln b { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lines small { display: block; color: var(--muted); font-size: .78rem; font-style: italic; }

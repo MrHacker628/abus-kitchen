@@ -57,6 +57,12 @@ assert.match(by('Staff lead').text, /Waiters: 24/);                             
 assert.match(by('Staff lead').text, /Prep: Ramesh \(Cook\) - Cut onions/);
 assert.match(by('Staff lead').text, /Reporting:\* 15:30/);
 assert.deepEqual(dispatchList({ items: [] }, SAMPLE), [], 'nothing to send for an empty order');
+{ // ticked "in stock" items are left out of vendor orders and quote requests
+  const all = msgs.flatMap(m => m.items), x = all[0], k = x.n.trim().toLowerCase() + '|' + x.b;
+  const left = dispatchList({ ...ev, have: { [k]: 1 } }, SAMPLE, vendors).flatMap(m => m.items);
+  assert.ok(!left.some(i => i.n === x.n && i.b === x.b), 'in-stock item not ordered');
+  assert.equal(left.length, all.length - 1, 'everything else still ordered');
+}
 assert.equal(pickVendor(vendors, 'Dairy'), null);
 
 // Equipment BOM scales per dish, adds backups, merges across dishes; returns reconcile
