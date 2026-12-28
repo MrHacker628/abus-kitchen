@@ -410,3 +410,23 @@ dialog h3 small { font: 500 .8rem var(--sans); }
 .cd.busy i b:not(.x) { background: var(--danger); }
 .logrow .x, .dish.off h3 { text-decoration: line-through; color: var(--muted); }
 .dish.off { opacity: .75; }
+
+/* ---------- Saved cards, calendar size, login button, phone header ---------- */
+.dish .acts { flex-wrap: wrap; }
+.dish .acts > * { flex: 1 1 auto; }
+.cal { max-width: 640px; }
+.acct { flex: none; display: inline-flex; align-items: center; gap: .35rem; height: 36px; max-width: 150px; padding: 0 .7rem; cursor: pointer;
+  font: 700 .8rem var(--sans); color: var(--espresso); background: var(--gold); border: 1px solid var(--gold); border-radius: var(--btn-r); }
+.acct span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; }
+.acct.on { color: var(--on-dark); background: rgba(255, 255, 255, .06); border-color: rgba(250, 247, 242, .22); }
+.acct.on::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #3DBE6B; flex: none; }
+.acct.on svg { display: none; }
+/* Phone: brand and buttons on the first row, the tabs as an even full-width second row */
+@media (max-width: 760px) {
+  .top { flex-wrap: wrap; row-gap: 0; padding-top: calc(env(safe-area-inset-top) + 6px); }
+  .top .brand-text { display: flex; }
+  .top .tabs { order: 5; flex: 1 1 100%; justify-content: space-between; padding: 2px 0 4px; border-top: 1px solid rgba(250, 247, 242, .08); }
+  .top .tabs button { flex: 1 1 0; padding: 0 .2rem; font-size: .84rem; }
+  .top .tabs button::after { left: 22%; right: 22%; }
+}

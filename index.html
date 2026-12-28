@@ -37,6 +37,9 @@
     <button data-tab="settings" data-i18n>Settings</button>
     <button data-tab="help" aria-label="Help" title="Help"><svg class="show-sm-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></svg><span class="hide-sm" data-i18n>Help</span></button>
   </nav>
+  <button id="acctBtn" type="button" class="acct" aria-label="Login and sync">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg><span id="acctTxt">Log in</span>
+  </button>
   <!-- outside the scrolling tabs, so a long translation can never push it off screen -->
   <label class="lang" title="Language">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
@@ -223,24 +226,6 @@
   <!-- SETTINGS / BACKUP -->
   <section id="tab-settings" class="tab">
     <div class="page-head"><div><p class="eyebrow">House Settings</p><h1 data-i18n>Settings &amp; Backup</h1></div></div>
-    <div class="card">
-      <h2 data-i18n>Your House</h2>
-      <div class="grid">
-        <label>Business name (printed on the kitchen PDF)<input id="biz"></label>
-        <label>Your WhatsApp number (vendor quotes come back here)<input id="myPhone" type="tel" inputmode="tel" placeholder="WhatsApp number"></label>
-      </div>
-    </div>
-    <div class="card">
-      <h2 data-i18n>Vendors</h2>
-      <p class="muted">Each vendor receives only their own list. Turn a vendor <b>off</b> and the next active one gets the order; a <b>backup</b> is used only when no main vendor is on. Use the same number for two categories to send them as one message.</p>
-      <div id="vendorFields"></div>
-    </div>
-    <div class="card">
-      <h2 data-i18n>Staff Directory</h2>
-      <p class="muted">Your regular staff, for duty assignments on each event.</p>
-      <div id="staffDir"></div>
-      <button id="addStaff" type="button" class="btn-ghost sm mt" data-i18n>+ Add staff</button>
-    </div>
     <div class="card" id="authBox">
       <h2 data-i18n>Login &amp; Sync</h2>
       <div id="authOut">
@@ -263,6 +248,24 @@
         </div>
       </div>
       <p id="syncState" class="muted small mt"></p>
+    </div>
+    <div class="card">
+      <h2 data-i18n>Your House</h2>
+      <div class="grid">
+        <label>Business name (printed on the kitchen PDF)<input id="biz"></label>
+        <label>Your WhatsApp number (vendor quotes come back here)<input id="myPhone" type="tel" inputmode="tel" placeholder="WhatsApp number"></label>
+      </div>
+    </div>
+    <div class="card">
+      <h2 data-i18n>Vendors</h2>
+      <p class="muted">Each vendor receives only their own list. Turn a vendor <b>off</b> and the next active one gets the order; a <b>backup</b> is used only when no main vendor is on. Use the same number for two categories to send them as one message.</p>
+      <div id="vendorFields"></div>
+    </div>
+    <div class="card">
+      <h2 data-i18n>Staff Directory</h2>
+      <p class="muted">Your regular staff, for duty assignments on each event.</p>
+      <div id="staffDir"></div>
+      <button id="addStaff" type="button" class="btn-ghost sm mt" data-i18n>+ Add staff</button>
     </div>
     <div class="card">
       <h2 data-i18n>Backup &amp; Transfer</h2>

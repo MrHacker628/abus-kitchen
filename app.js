@@ -636,7 +636,7 @@ function renderDishes() {
 
 function renderOrders() {
   renderCal();
-  $('#orderList').innerHTML = S.orders.map((o, i) => `<div class="dish${o.status === 'cancelled' ? ' off' : ''}" style="animation-delay:${i * 40}ms"><p class="eyebrow">${esc(o.date || 'No date')}${o.status === 'cancelled' ? ' · Cancelled' : ''}</p><h3>${esc(o.event || 'Untitled')}</h3>
+  $('#orderList').innerHTML = S.orders.map((o, i) => `<div class="dish${o.status === 'cancelled' ? ' off' : ''}" style="animation-delay:${i * 40}ms"><p class="eyebrow">${esc(o.date ? fmtDate(o.date) : 'No date')}${o.status === 'cancelled' ? ' · Cancelled' : ''}</p><h3>${esc(o.event || 'Untitled')}</h3>
     <div class="meta">${esc(o.venue || 'Venue TBC')} · ${o.items.length} dishes${o.client ? ` · ${esc(o.client)}` : ''}${payPlan(o).total ? ` · ${payPlan(o).balance ? `balance ${rupees(payPlan(o).balance)}` : 'paid'}` : ''}</div>
     <div class="acts"><button data-act="load" data-id="${esc(o.id)}" class="btn-outline sm">${esc(t('Open Order'))}</button>
     <button data-act="cancel" data-id="${esc(o.id)}" class="btn-ghost sm">${esc(t(o.status === 'cancelled' ? 'Restore' : 'Cancel order'))}</button>
@@ -1061,6 +1061,8 @@ function renderAuth() {
   if (!$('#authBox')) return;
   $('#authOut').hidden = !!auth; $('#authIn').hidden = !auth;
   if (auth) $('#authWho').textContent = auth.email;
+  $('#acctTxt').textContent = auth ? auth.email.split('@')[0] : t('Log in');
+  $('#acctBtn').classList.toggle('on', !!auth);
 }
 const bury = id => { (S.gone ||= []).includes(id) || S.gone.push(id); }; // so a sync never brings a deleted item back
 
@@ -1421,6 +1423,7 @@ function initUI() {
   checkInbox(); setInterval(checkInbox, 20000);
   renderAuth(); cloudSync();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) cloudSync(); }); addEventListener('online', () => cloudSync());
+  $('#acctBtn').onclick = () => { document.querySelector('[data-tab=settings]').click(); $('main').scrollTo({ top: 0 }); (auth ? $('#authSync') : $('#authEmail')).focus(); };
   $('#authLogin').onclick = () => signIn(false); $('#authCreate').onclick = () => signIn(true);
   $('#authSync').onclick = () => cloudSync(true);
   $('#authLogout').onclick = () => { if (confirm('Log out? Your data stays on this device; it just stops syncing.')) { auth = null; keepAuth(); syncNote(''); renderAuth(); } };
