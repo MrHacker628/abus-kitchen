@@ -430,3 +430,36 @@ dialog h3 small { font: 500 .8rem var(--sans); }
   .top .tabs button { flex: 1 1 0; padding: 0 .2rem; font-size: .84rem; }
   .top .tabs button::after { left: 22%; right: 22%; }
 }
+
+/* ---------- Phone tidy-up: one header row, one nav bar, compact numbers ---------- */
+.more-btn, .more-menu { display: none; }
+@media (max-width: 760px) {
+  /* row 1: crest, name, account pill, globe, install. Never wraps: the name gives way first */
+  .top .brand { flex: 1 1 auto; min-width: 0; }
+  .top .brand-text { min-width: 0; }
+  .top .brand-text b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 1.05rem; }
+  .acct { max-width: 96px; height: 32px; padding: 0 .55rem; font-size: .76rem; }
+  .lang { height: 32px; padding: 0 .5rem; }
+  #langCode { display: none; }
+  .btn-install { width: 32px; height: 32px; padding: 0; }
+  .btn-install .hide-sm { display: none; }
+  /* row 2, the only bar: Order, Dishes, Saved, More (Settings, Help) */
+  .top .tabs [data-tab=settings], .top .tabs [data-tab=help] { display: none; }
+  .more-btn { display: block; position: relative; height: 36px; padding: 0 .2rem; border: 0; border-radius: 8px; background: none; cursor: pointer; font: 600 .84rem var(--sans); color: var(--on-dark-dim); flex: 1 1 0; }
+  .more-btn.active { color: var(--on-dark); background: rgba(255, 255, 255, .09); }
+  .more-menu:not([hidden]) { display: flex; flex-direction: column; position: absolute; right: 10px; top: 100%; z-index: 30; min-width: 160px; padding: .35rem; border-radius: 12px; background: var(--espresso2); box-shadow: 0 10px 28px rgba(0, 0, 0, .3); }
+  .top .tabs .more-menu button::after { display: none; }
+  .top .tabs .more-menu button { flex: none; height: 42px; padding: 0 .9rem; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; font: 600 .9rem var(--sans); color: var(--on-dark); }
+  .more-menu button:hover { background: rgba(255, 255, 255, .08); }
+  /* section buttons scroll away with the page (no second pinned bar) and fade at the edge to show there is more */
+  .osec { position: static; padding-right: 2.5rem; -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); }
+  /* the four numbers in one slim row so Event Details starts higher */
+  .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35rem; }
+  .kpi { padding: .45rem .5rem; border-radius: 10px; }
+  .kpi span { font-size: .56rem; letter-spacing: .06em; overflow: hidden; text-overflow: ellipsis; }
+  .kpi b { font-size: 1rem; margin-top: .1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kpi small { display: none; }
+  /* no grey scrollbar strip on the right; room above the docked PDF / WhatsApp bar */
+  main { scrollbar-width: none; padding-bottom: 2.5rem; }
+  main::-webkit-scrollbar { display: none; }
+}

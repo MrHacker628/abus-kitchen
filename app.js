@@ -1156,9 +1156,10 @@ function initUI() {
     const req = document.body.classList.contains('vendor-mode') && parseLink(location.hash);
     if (req?.t === 'q') renderVendorQuote(req); else if (req?.t === 't') renderTeamForm(req);
   });
-  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button[data-tab]').forEach(b => b.onclick = () => {
     document.querySelectorAll('.tabs button, .tab').forEach(x => x.classList.remove('active'));
     b.classList.add('active'); $('#tab-' + b.dataset.tab).classList.add('active');
+    $('#moreBtn').classList.toggle('active', ['settings', 'help'].includes(b.dataset.tab));
     $('#actionbar').hidden = b.dataset.tab !== 'order'; // PDF/WhatsApp bar belongs to the Order view only
     $('main').scrollTop = 0;
   });
@@ -1423,6 +1424,10 @@ function initUI() {
   checkInbox(); setInterval(checkInbox, 20000);
   renderAuth(); cloudSync();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) cloudSync(); }); addEventListener('online', () => cloudSync());
+  const moreOpen = on => { $('#moreMenu').hidden = !on; $('#moreBtn').setAttribute('aria-expanded', on); };
+  $('#moreBtn').onclick = e => { e.stopPropagation(); moreOpen($('#moreMenu').hidden); };
+  $('#moreMenu').onclick = e => { const b = e.target.closest('[data-go]'); if (b) { moreOpen(false); document.querySelector(`[data-tab=${b.dataset.go}]`).click(); } };
+  document.addEventListener('click', () => moreOpen(false));
   $('#acctBtn').onclick = () => { document.querySelector('[data-tab=settings]').click(); $('main').scrollTo({ top: 0 }); (auth ? $('#authSync') : $('#authEmail')).focus(); };
   $('#authLogin').onclick = () => signIn(false); $('#authCreate').onclick = () => signIn(true);
   $('#authSync').onclick = () => cloudSync(true);
