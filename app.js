@@ -116,10 +116,12 @@ function compute(order, dishes) {
     .map(it => ({ dish: dishes.find(d => d.id === it.dishId), qty: +it.qty || 0 }))
     .filter(p => p.dish && p.qty > 0)
     .map(p => ({ ...p, lines: scaleItem(p.dish, p.qty) }));
-  return { parts, total: consolidate(parts.flatMap(p => p.lines)), equip: equipmentList(parts) };
+  const equipAll = equipmentList(parts, order); // lines brought down to 0 stay on screen (so + can bring them back) but are not ordered or packed
+  return { parts, total: consolidate(parts.flatMap(p => p.lines)), equip: equipAll.filter(e => e.total > 0), equipAll };
 }
 // Equipment & disposables per dish, scaled like ingredients (rounded up per dish) plus fixed backup units.
-function equipmentList(parts) {
+// order.eqAdd = extra items for this order only; order.eqAdj = { key: +/- count } on top of the recipe count (an extra item's whole count).
+function equipmentList(parts, order = {}) {
   const m = new Map();
   for (const p of parts) for (const e of p.dish.equipmentBom || []) {
     const name = String(e.itemName || '').trim(); if (!name) continue;
@@ -128,7 +130,11 @@ function equipmentList(parts) {
     if (x) { x.need += need; x.backup += backup; if (e.notes && !x.notes.includes(e.notes)) x.notes = [x.notes, e.notes].filter(Boolean).join('; '); }
     else m.set(k, { key: k, itemName: name, category: EQUIP_TYPES.includes(e.category) ? e.category : 'utensil', need, backup, notes: e.notes || '' });
   }
-  return [...m.values()].map(x => ({ ...x, total: x.need + x.backup }))
+  for (const a of order.eqAdd || []) {
+    const name = String(a.itemName || '').trim(), k = name.toLowerCase();
+    if (name && !m.has(k)) m.set(k, { key: k, itemName: name, category: EQUIP_TYPES.includes(a.category) ? a.category : 'utensil', need: 0, backup: 0, notes: '', extra: true });
+  }
+  return [...m.values()].map(x => { const adj = Math.round(+order.eqAdj?.[x.key] || 0); return { ...x, auto: x.need + x.backup, adj, total: Math.max(0, x.need + x.backup + adj) }; })
     .sort((a, b) => EQUIP_TYPES.indexOf(a.category) - EQUIP_TYPES.indexOf(b.category) || a.itemName.localeCompare(b.itemName));
 }
 // Returnable items (not disposables): dispatched vs returned. Dispatched defaults to the planned total.
@@ -527,13 +533,17 @@ function renderOps() {
 }
 const EQ_LABEL = { utensil: 'Utensils', disposable: 'Disposables', ppe: 'PPE (gloves, aprons)' };
 function renderEquip() {
-  const { parts, equip } = compute(S.cur, S.dishes);
+  const { parts, equip, equipAll } = compute(S.cur, S.dishes);
   $('#equipPill').textContent = equip.length ? `${equip.reduce((s, e) => s + e.total, 0)} pcs · ${equip.length} items` : 'From recipes';
   $('#equipPdf').disabled = !equip.length;
-  $('#equipBody').innerHTML = equip.length
-    ? `<div class="ops">${EQUIP_TYPES.filter(ty => equip.some(e => e.category === ty)).map(ty => `<div class="res-group"><p class="cat">${EQ_LABEL[ty]}</p><ul class="lines">${equip.filter(e => e.category === ty)
-      .map(e => `<li><div class="ln"><span>${esc(e.itemName)}</span><i></i><b>${e.total}</b></div>${e.backup || e.notes ? `<small>${e.backup ? `${e.need} + ${e.backup} backup` : ''}${e.backup && e.notes ? ' · ' : ''}${esc(e.notes)}</small>` : ''}</li>`).join('')}</ul></div>`).join('')}</div>`
-    : `<div class="empty"><b>No equipment yet</b>${parts.length ? 'Add utensils and disposables to your recipes on the Dishes tab.' : 'Add dishes to see utensils and disposables.'}</div>`;
+  const k = e => esc(e.key);
+  const info = e => [e.extra ? 'Added for this order' : e.adj ? `Recipes say ${e.auto}, changed ${e.adj > 0 ? '+' : ''}${e.adj}` : e.backup ? `${e.need} + ${e.backup} backup` : '', esc(e.notes)].filter(Boolean).join(' · ');
+  const fix = e => e.extra ? `<button type="button" class="linkish" data-eqx="${k(e)}">Remove</button>` : e.adj ? `<button type="button" class="linkish" data-eqr="${k(e)}">Back to ${e.auto}</button>` : '';
+  $('#equipBody').innerHTML = (equipAll.length
+    ? `<div class="ops">${EQUIP_TYPES.filter(ty => equipAll.some(e => e.category === ty)).map(ty => `<div class="res-group"><p class="cat">${EQ_LABEL[ty]}</p><ul class="lines">${equipAll.filter(e => e.category === ty)
+      .map(e => `<li class="${e.total ? '' : 'have'}"><div class="ln"><span>${esc(e.itemName)}</span><i></i><span class="eqstep"><button type="button" class="btn-ghost sm" data-eqd="-1" data-k="${k(e)}" aria-label="One less ${esc(e.itemName)}">−</button><b>${e.total}</b><button type="button" class="btn-ghost sm" data-eqd="1" data-k="${k(e)}" aria-label="One more ${esc(e.itemName)}">+</button></span></div>${info(e) || fix(e) ? `<small>${info(e)} ${fix(e)}</small>` : ''}</li>`).join('')}</ul></div>`).join('')}</div>`
+    : `<div class="empty"><b>No equipment yet</b>${parts.length ? 'Add utensils and disposables to your recipes on the Dishes tab, or add an item below.' : 'Add dishes to see utensils and disposables.'}</div>`)
+    + `<form id="eqAddForm" class="eqadd"><input id="eqName" placeholder="Add item, e.g. Gas cylinder" aria-label="Item name" required><select id="eqType" aria-label="Type">${EQUIP_TYPES.map(ty => `<option value="${ty}">${EQ_LABEL[ty]}</option>`).join('')}</select><input id="eqN" type="number" min="1" value="1" inputmode="numeric" aria-label="How many"><button class="btn-outline sm">+ Add</button></form>`;
   renderRecon(true);
 }
 function renderRecon(rows) {
@@ -779,7 +789,7 @@ function buildEquipPdf() {
   const { doc, table, section, SAND } = P;
   section('Checklist: pack, tick when sent, count when back', 70);
   doc.autoTable({ ...table, startY: 75, head: [['Item', 'Type', 'Need', 'Backup', 'Total', 'Sent', 'Back', 'Notes']],
-    body: equip.map(e => [e.itemName, EQ_LABEL[e.category], e.need, e.backup || '-', e.total, '', e.category === 'disposable' ? '-' : '', e.notes]),
+    body: equip.map(e => [e.itemName, EQ_LABEL[e.category], e.need, e.backup || '-', e.total, '', e.category === 'disposable' ? '-' : '', [e.extra ? 'Added for this order' : e.adj ? `${e.adj > 0 ? '+' : ''}${e.adj} for this order` : '', e.notes].filter(Boolean).join('; ')]),
     columnStyles: { 1: { textColor: SAND }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right', fontStyle: 'bold' }, 5: { cellWidth: 14 }, 6: { cellWidth: 14 }, 7: { textColor: SAND, fontStyle: 'italic' } } });
   return pdfFinish(doc);
 }
@@ -1285,6 +1295,30 @@ function initUI() {
     S.cur.duty.splice(+b.dataset.i, 1); save(); renderOps();
   });
   // Equipment PDF and the post-event return check
+  // Equipment for this order only: − / + on any line, extra items, back to the recipe count. Recipes are not touched.
+  const eqDone = () => { save(); renderOps(); renderCost(); }; // renderOps redraws Send + equipment
+  $('#equipBody').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const o = S.cur, adj = o.eqAdj ||= {};
+    if (b.dataset.eqd) {
+      const item = compute(o, S.dishes).equipAll.find(x => x.key === b.dataset.k); if (!item) return;
+      adj[item.key] = Math.max(-item.auto, (adj[item.key] || 0) + +b.dataset.eqd); // never below 0 pieces
+      if (!adj[item.key] && !item.extra) delete adj[item.key];
+    } else if (b.dataset.eqr) delete adj[b.dataset.eqr];
+    else if (b.dataset.eqx) { o.eqAdd = (o.eqAdd || []).filter(a => a.itemName.trim().toLowerCase() !== b.dataset.eqx); delete adj[b.dataset.eqx]; }
+    else return;
+    eqDone();
+  });
+  $('#equipBody').addEventListener('submit', e => {
+    e.preventDefault();
+    const name = $('#eqName').value.trim(), key = name.toLowerCase(), n = Math.max(1, Math.round(+$('#eqN').value || 1)), o = S.cur;
+    if (!name) return;
+    const have = compute(o, S.dishes).equipAll.find(x => x.key === key);
+    o.eqAdj ||= {};
+    if (have) o.eqAdj[key] = (o.eqAdj[key] || 0) + n; // already on the list: just add to its count
+    else { (o.eqAdd ||= []).push({ itemName: name, category: $('#eqType').value }); o.eqAdj[key] = n; }
+    eqDone(); $('#eqName').focus();
+  });
   $('#equipPdf').onclick = () => { const doc = buildEquipPdf(); if (doc) doc.save(pdfName().replace(/^prep-/, 'equipment-')); };
   $('#reconRows').addEventListener('input', e => {
     const f = e.target.dataset.r, k = e.target.closest('.rrow')?.dataset.k; if (!f || !k) return;

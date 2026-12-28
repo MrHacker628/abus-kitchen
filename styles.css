@@ -467,3 +467,11 @@ dialog h3 small { font: 500 .8rem var(--sans); }
   main { scrollbar-width: none; padding-bottom: 2.5rem; }
   main::-webkit-scrollbar { display: none; }
 }
+.eqstep { display: inline-flex; align-items: center; gap: .35rem; flex: none; }
+.eqstep b { min-width: 2.2ch; text-align: center; }
+.eqstep .btn-ghost { min-width: 2rem; padding: .15rem .5rem; }
+.linkish { background: none; border: 0; padding: 0 .2rem; color: var(--gold-ink); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.eqadd { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .8rem; }
+.eqadd > * { min-width: 0; }
+.eqadd #eqName { flex: 1 1 100%; } .eqadd select { flex: 1 1 8rem; width: auto; } .eqadd #eqN { flex: 0 0 4.5rem; width: 4.5rem; }
+@media (max-width: 600px) { #equipBody .ops { grid-template-columns: 1fr; } }

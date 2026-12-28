@@ -71,6 +71,14 @@ const E = n => eqp.find(e => e.itemName === n);
 assert.deepEqual([E('Biryani deg (handi)').need, E('Biryani deg (handi)').total], [2, 2]);   // 0.5 per 50 plates x 2.4 = 1.2 -> 2
 assert.deepEqual([E('Serving ladle').need, E('Serving ladle').backup], [1 + 1, 1 + 1]);  // rounded up per dish
 assert.equal(eqp[0].category, 'utensil');
+{ // per-order changes: +/- on a recipe line, an extra item, a line taken down to 0 is not packed or ordered
+  const o = { items: [{ dishId: 'biryani', qty: 120 }, { dishId: 'xacuti', qty: 50 }], eqAdd: [{ itemName: 'Gas cylinder', category: 'utensil' }],
+    eqAdj: { 'biryani deg (handi)': 3, 'gas cylinder': 2, 'serving ladle': -4 } };
+  const { equip, equipAll } = compute(o, SAMPLE), F = n => equip.find(e => e.itemName === n);
+  assert.equal(F('Biryani deg (handi)').total, 5);
+  assert.deepEqual([F('Gas cylinder').total, F('Gas cylinder').extra], [2, true]);
+  assert.ok(!F('Serving ladle') && equipAll.find(e => e.itemName === 'Serving ladle').total === 0, 'ladle at 0: shown, not packed');
+}
 const rc = reconcile(eqp, { 'serving ladle': { back: 3, cost: 150 }, 'biryani deg (handi)': { out: 4, back: 4 } });
 assert.equal(rc.rows.find(r => r.key === 'serving ladle').missingQty, 1);              // 4 sent, 3 back
 assert.equal(rc.loss, 150);
