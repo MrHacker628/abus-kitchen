@@ -1078,6 +1078,23 @@ function inboxPost(req, hash) {
   fetch(`${FB}?documentId=${req.tok}&key=${FB_KEY}`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ fields: { p: { stringValue: hash } } }) }).catch(() => {});
 }
+// Short links: the long #quote=/#team= part is stored online under a 10-letter code, so WhatsApp shows a short link.
+// If storing fails (offline, rules not published), the long link is sent as before.
+const FB_LINKS = FB.replace('/replies/', '/links/'), SHORT = /^#l=([A-Za-z0-9]{10})$/;
+async function shortLink(hash) {
+  const code = newTok().slice(0, 10), long = location.origin + location.pathname + hash;
+  try {
+    const res = await fetch(`${FB_LINKS}?documentId=${code}&key=${FB_KEY}`, { method: 'POST', signal: AbortSignal.timeout(5000),
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { p: { stringValue: hash } } }) });
+    return res.ok ? `${location.origin}${location.pathname}#l=${code}` : long;
+  } catch { return long; }
+}
+async function longHash(h) {
+  const m = h.match(SHORT); if (!m) return h;
+  const res = await fetch(`${FB_LINKS}${m[1]}?key=${FB_KEY}`).catch(() => null);
+  return (res?.ok && (await res.json()).fields?.p?.stringValue) || '';
+}
+let linkHash = ''; // the opened link, long form
 let inboxBusy = false;
 async function checkInbox() {
   if (inboxBusy || document.hidden || !navigator.onLine || document.body.classList.contains('vendor-mode')) return;
@@ -1153,7 +1170,7 @@ function initUI() {
   $('#lang').addEventListener('change', e => {
     lang = e.target.value; try { localStorage.setItem('ak.lang', lang); } catch { /* language just won't be remembered */ }
     applyLang(); renderAll();
-    const req = document.body.classList.contains('vendor-mode') && parseLink(location.hash);
+    const req = document.body.classList.contains('vendor-mode') && parseLink(linkHash);
     if (req?.t === 'q') renderVendorQuote(req); else if (req?.t === 't') renderTeamForm(req);
   });
   document.querySelectorAll('.tabs button[data-tab]').forEach(b => b.onclick = () => {
@@ -1178,20 +1195,20 @@ function initUI() {
     }
     save(); renderOrder();
   });
-  $('#dispatch').addEventListener('click', e => {
+  $('#dispatch').addEventListener('click', async e => {
     const b = e.target.closest('button[data-key]'); if (!b) return;
     const m = dispatchList(S.cur, S.dishes, S.vendorList, S.biz, S.staff).find(x => x.key === b.dataset.key); if (!m) return;
     if (b.dataset.act === 'copy') return copyText(m.text, b);
     if (b.dataset.act === 'team') {
       if (!waPhone(S.myPhone) && !confirm('Add your WhatsApp number in Settings so the team list comes straight back to you.\n\nSend the team link anyway?')) return;
       const o = S.cur, crew = crewCounts(staffPlan(o.guests, compute(o, S.dishes).parts.length), o.adjust);
-      const link = `${location.origin}${location.pathname}#team=${b64e(inboxAsk(o, teamRequest(o, crew, S.biz, S.myPhone)))}`;
+      const link = await shortLink(`#team=${b64e(inboxAsk(o, teamRequest(o, crew, S.biz, S.myPhone)))}`);
       return openWa(m.phone, [`*TEAM REQUEST - ${String(S.biz || "Abu's Kitchen").toUpperCase()}*`, `${o.event || 'Event'} · ${fmtDate(o.date)} · ${o.venue || '-'}`,
         ...crew.filter(c => c[1] > 0).map(([k, n]) => `• ${k}: ${n}`), '', 'Please open this link, write the name and number of everyone coming, and tap Send:', link].join('\n'));
     }
     if (b.dataset.act === 'quote') {
       if (!waPhone(S.myPhone) && !confirm('Add your WhatsApp number in Settings so the vendor\'s quote comes straight back to you.\n\nSend the quote link anyway?')) return;
-      const link = `${location.origin}${location.pathname}#quote=${b64e(inboxAsk(S.cur, quoteRequest(S.cur, m, S.biz, S.myPhone)))}`;
+      const link = await shortLink(`#quote=${b64e(inboxAsk(S.cur, quoteRequest(S.cur, m, S.biz, S.myPhone)))}`);
       return openWa(m.phone, [`*QUOTE REQUEST - ${String(S.biz || "Abu's Kitchen").toUpperCase()}*`, `${S.cur.event || 'Event'} · ${fmtDate(S.cur.date)}`, `${m.count} items (${m.key})`, '',
         'Please open this link, fill in your rates and tap Send:', link].join('\n'));
     }
@@ -1414,11 +1431,18 @@ function initUI() {
 
   renderAll();
   // Links opened from WhatsApp: a form for a vendor / head waiter, or a reply coming back to the caterer.
-  const openLink = () => {
-    const link = parseLink(location.hash);
+  const openLink = async () => {
+    if (SHORT.test(location.hash)) { // hide the caterer screens while the short link is looked up
+      document.body.classList.add('vendor-mode'); $('#actionbar').hidden = true;
+      document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.id === 'tab-vendor'));
+      $('#tab-vendor').innerHTML = '<div class="card"><p class="muted">Opening…</p></div>';
+    }
+    const h = linkHash = await longHash(location.hash);
+    if (!h && SHORT.test(location.hash)) { $('#tab-vendor').innerHTML = '<div class="card"><p>This link could not be opened. Check your internet and tap the link again, or ask for a new link.</p></div>'; return; }
+    const link = parseLink(h);
     if (link?.t === 'q') renderVendorQuote(link);
     else if (link?.t === 't') renderTeamForm(link);
-    else if (link?.t === 'r' || link?.t === 'tr') { const h = location.hash; history.replaceState(null, '', location.pathname); setTimeout(() => applyReplyText(h), 0); }
+    else if (link?.t === 'r' || link?.t === 'tr') { history.replaceState(null, '', location.pathname); setTimeout(() => applyReplyText(h), 0); }
   };
   openLink();
   checkInbox(); setInterval(checkInbox, 20000);

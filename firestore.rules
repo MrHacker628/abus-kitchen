@@ -10,6 +10,14 @@ service cloud.firestore {
         && request.resource.data.p is string
         && request.resource.data.p.size() < 60000;
     }
+    // Short links: a quote / team request stored under a random 10-letter code. Anyone with the code may read it.
+    match /links/{code} {
+      allow get: if code.matches('[A-Za-z0-9]{10}');
+      allow create: if code.matches('[A-Za-z0-9]{10}')
+        && request.resource.data.keys().hasOnly(['p'])
+        && request.resource.data.p is string
+        && request.resource.data.p.size() < 60000;
+    }
     // Login & sync: each account's data, readable and writable only by that signed-in account.
     match /users/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
