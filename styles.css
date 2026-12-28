@@ -390,3 +390,23 @@ dialog h3 small { font: 500 .8rem var(--sans); }
   max-width: min(92vw, 460px); padding: .7rem 1rem; border-radius: 12px; background: #1c1712; color: #fff; font-size: .92rem;
   box-shadow: 0 8px 24px rgba(0,0,0,.25); animation: toastIn .25s ease-out; }
 @keyframes toastIn { from { opacity: 0; transform: translate(-50%, 10px); } }
+
+/* ---------- Order sections, calendar ---------- */
+.osec { position: sticky; top: 0; z-index: 5; display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--gutter)) .75rem; padding: .5rem var(--gutter); background: var(--page); }
+.osec::-webkit-scrollbar { display: none; }
+.osec button { flex: none; min-height: 38px; padding: .4rem .9rem; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--ink2); font: 700 .82rem var(--sans); cursor: pointer; }
+.osec button.active { background: var(--espresso); border-color: var(--espresso); color: var(--on-dark); }
+#tab-order .card { scroll-margin-top: 64px; }
+@media (min-width: 980px) { #tab-order .osec { grid-column: 1 / -1; margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; } }
+.cal .card-head h2 { flex: 1; text-align: center; font-size: 1.25rem; }
+.cgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cgrid .wd { text-align: center; font-size: .72rem; font-weight: 700; color: var(--muted); }
+.cd { position: relative; min-height: 46px; padding: 4px 0 14px; border: 1px solid var(--hair); border-radius: 8px; background: var(--card); color: var(--ink); font: 600 .85rem var(--sans); cursor: pointer; }
+.cd.today { border-color: var(--gold); }
+.cd.sel { background: var(--espresso); color: var(--on-dark); }
+.cd i { position: absolute; left: 0; right: 0; bottom: 5px; display: flex; justify-content: center; gap: 3px; }
+.cd i b { width: 7px; height: 7px; border-radius: 50%; background: var(--gold); }
+.cd i b.x { background: var(--border-strong); }
+.cd.busy i b:not(.x) { background: var(--danger); }
+.logrow .x, .dish.off h3 { text-decoration: line-through; color: var(--muted); }
+.dish.off { opacity: .75; }

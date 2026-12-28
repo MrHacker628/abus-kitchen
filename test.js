@@ -169,3 +169,17 @@ assert.equal(payPlan({ guests: 600 }).total, 0);
   assert.deepEqual([payPlan({ guests: 500, rate: 450, served: 560 }).total, payPlan({ guests: 500, rate: 450, served: 480 }).total], [252000, 225000]);
 }
 console.log('all tests passed');
+
+// Login sync: newer side wins on the same id, both sides' new items are kept, deletions stick
+{
+  const { syncMerge } = require('./app.js');
+  const L = { editAt: 200, orders: [{ id: 'a', v: 'phone' }, { id: 'p', v: 'phone only' }], dishes: [], staff: [{ id: 's1' }], vendorList: [], prices: { 'onion|g': 30 }, gone: ['x'] };
+  const C = { at: 100, orders: [{ id: 'a', v: 'laptop' }, { id: 'l', v: 'laptop only' }, { id: 'x' }], dishes: [], staff: [{ id: 's1' }], vendorList: [], prices: { 'onion|g': 25, 'rice|g': 60 }, gone: ['s1'] };
+  const m = syncMerge(L, C);
+  assert.equal(m.orders.find(o => o.id === 'a').v, 'phone', 'phone edited last');
+  assert.ok(m.orders.find(o => o.id === 'l') && m.orders.find(o => o.id === 'p'), 'both new orders kept');
+  assert.ok(!m.orders.find(o => o.id === 'x') && !m.staff.length, 'deleted on either side stays deleted');
+  assert.deepEqual(m.prices, { 'onion|g': 30, 'rice|g': 60 });
+  assert.equal(syncMerge({ ...L, editAt: 50 }, C).orders.find(o => o.id === 'a').v, 'laptop', 'laptop edited last');
+  console.log('sync tests passed');
+}

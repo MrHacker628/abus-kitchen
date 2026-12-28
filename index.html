@@ -64,8 +64,18 @@
       <div class="kpi"><span>Market List</span><b id="kReady">—</b><small id="kReadySub">add a dish to begin</small></div>
     </div>
 
+    <nav id="osec" class="osec" aria-label="Order sections">
+      <button type="button" data-sec="event" data-i18n>Event &amp; Menu</button>
+      <button type="button" data-sec="list" data-i18n>Market List</button>
+      <button type="button" data-sec="staff" data-i18n>Staff</button>
+      <button type="button" data-sec="equip" data-i18n>Equipment</button>
+      <button type="button" data-sec="money" data-i18n>Money</button>
+      <button type="button" data-sec="send" data-i18n>Send</button>
+      <button type="button" data-sec="all" data-i18n>Show all</button>
+    </nav>
+
     <div class="col">
-      <div class="card card-dense">
+      <div class="card card-dense" data-sec="event">
         <div class="card-head"><h2 data-i18n>Event Details</h2>
           <div class="mini-actions">
             <button id="saveOrder" class="btn-ghost sm" title="Save this order">
@@ -84,14 +94,14 @@
         <datalist id="venues"><option>Margao</option><option>Panaji</option><option>Ponda</option><option>Mapusa</option><option>Vasco da Gama</option><option>Calangute</option></datalist>
       </div>
 
-      <div class="card">
+      <div class="card" data-sec="event">
         <div class="card-head"><h2 data-i18n>The Menu</h2><span id="menuPill" class="pill">No dishes yet</span></div>
         <select id="pkgPick" class="pkg" aria-label="Ready package"></select>
         <div class="picker"><select id="dishPick" aria-label="Dish"></select><button id="addDish" class="btn-primary" data-i18n>+ Add Dish</button></div>
         <div id="items"></div>
       </div>
 
-      <div class="card card-dense">
+      <div class="card card-dense" data-sec="money">
         <div class="card-head"><h2 data-i18n>Client &amp; Payments</h2><span id="payPill" class="pill">No rate yet</span></div>
         <div id="payInputs" class="grid dense">
           <label><span data-i18n>Client name</span><input data-p="client" placeholder="Mr. Fernandes"></label>
@@ -112,7 +122,7 @@
     </div>
 
     <div class="col">
-      <div class="card">
+      <div class="card" data-sec="list">
         <div class="seg" role="tablist">
           <span class="seg-glider" aria-hidden="true"></span>
           <button data-view="dish" class="active" data-i18n>Dish-wise</button>
@@ -121,7 +131,7 @@
         <div id="results"></div>
       </div>
 
-      <div class="card">
+      <div class="card" data-sec="staff">
         <div class="card-head"><h2 data-i18n>Staff &amp; Logistics</h2><span id="staffPill" class="pill">Set guests</span></div>
         <div id="staffBody"></div>
         <details class="mt fold"><summary><span data-i18n>Change crew count</span> <span id="adjCount" class="muted"></span></summary>
@@ -137,13 +147,14 @@
           <div id="teamBox"></div>
         </details>
         <details class="mt fold"><summary><span data-i18n>Duty assignments</span> <span id="dutyCount" class="muted"></span></summary>
-          <p id="dutyEmpty" class="muted small" hidden>No staff yet. Tap <b>Ask team</b> on the Staff lead row below so your head waiter sends the names, or add staff in <a href="#" data-goto="settings">Settings</a>.</p>
+          <p class="muted small">Type the name (your saved staff pop up as you type), pick the phase, then pick or type the task. New names are added to your staff in Settings, where you can add their phone.</p>
           <div class="addrow duty">
-            <label><span data-i18n>Staff member</span><select id="dutyStaff"></select></label>
+            <label><span data-i18n>Name</span><input id="dutyStaff" list="dutyNames" autocomplete="off" placeholder="Type a name"></label>
             <label><span data-i18n>Phase</span><select id="dutyPhase"></select></label>
-            <label class="wide"><span data-i18n>Task</span><input id="dutyTask" placeholder="e.g. cut onions"></label>
+            <label class="wide"><span data-i18n>Task</span><input id="dutyTask" list="dutyTasks" autocomplete="off" placeholder="Pick or type a task"></label>
             <button id="dutyAdd" type="button" class="btn-primary sm" data-i18n>Add</button>
           </div>
+          <datalist id="dutyNames"></datalist><datalist id="dutyTasks"></datalist>
           <div id="dutyList"></div>
         </details>
         <div class="grid dense mt">
@@ -152,7 +163,7 @@
         </div>
       </div>
 
-      <div class="card">
+      <div class="card" data-sec="equip">
         <div class="card-head"><h2 data-i18n>Equipment &amp; Disposables</h2><span id="equipPill" class="pill">From recipes</span></div>
         <div id="equipBody"></div>
         <button id="equipPdf" type="button" class="btn-outline sm mt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"/></svg><span data-i18n>Equipment PDF</span></button>
@@ -162,7 +173,7 @@
         </details>
       </div>
 
-      <div class="card">
+      <div class="card" data-sec="money">
         <div class="card-head"><h2 data-i18n>Costing</h2><span id="costPill" class="pill">Private</span></div>
         <p class="muted small">Only for you: never in the kitchen PDF or WhatsApp. Ingredient prices are saved for your next orders.</p>
         <div id="quoteWarn"></div>
@@ -179,7 +190,7 @@
         <p class="muted small">Full report for you only: every ingredient with price, staff names and pay, transport, utensils, payments and profit.</p>
       </div>
 
-      <div class="card">
+      <div class="card" data-sec="send">
         <div class="card-head"><h2 data-i18n>Send to Vendors &amp; Staff</h2><button id="pasteReply" type="button" class="btn-ghost sm" data-i18n>Paste reply</button></div>
         <p class="muted small">Each vendor gets only their own list on WhatsApp. Save their numbers in <a href="#" data-goto="settings">Settings</a>. <b>Quote</b> sends a link where the vendor fills in rates; <b>Ask team</b> lets your head waiter send the names and numbers of everyone coming. Open their reply link, or use <b>Paste reply</b>.</p>
         <div class="grid dense mt">
@@ -205,6 +216,7 @@
   <!-- SAVED -->
   <section id="tab-saved" class="tab">
     <div class="page-head"><div><p class="eyebrow">Your Events</p><h1 data-i18n>Saved Orders</h1></div></div>
+    <div id="cal" class="card cal"></div>
     <div id="orderList" class="cards"></div>
   </section>
 
@@ -229,9 +241,32 @@
       <div id="staffDir"></div>
       <button id="addStaff" type="button" class="btn-ghost sm mt" data-i18n>+ Add staff</button>
     </div>
+    <div class="card" id="authBox">
+      <h2 data-i18n>Login &amp; Sync</h2>
+      <div id="authOut">
+        <p class="muted">Log in with the same email on your phone and laptop and both show the same orders, dishes, staff, vendors and prices. Free. Without login, data stays only on this device.</p>
+        <div class="grid">
+          <label><span data-i18n>Email</span><input id="authEmail" type="email" autocomplete="username" inputmode="email"></label>
+          <label><span data-i18n>Password</span><input id="authPass" type="password" autocomplete="current-password" placeholder="At least 6 characters"></label>
+        </div>
+        <div class="row-actions mt">
+          <button id="authLogin" type="button" class="btn-primary" data-i18n>Log in</button>
+          <button id="authCreate" type="button" class="btn-outline" data-i18n>Create account</button>
+          <button id="authForgot" type="button" class="btn-ghost sm" data-i18n>Forgot password</button>
+        </div>
+      </div>
+      <div id="authIn" hidden>
+        <p>Logged in as <b id="authWho"></b>. Every save is copied to your account a few seconds later, and the app picks up changes from your other devices when you open it.</p>
+        <div class="row-actions">
+          <button id="authSync" type="button" class="btn-primary" data-i18n>Sync now</button>
+          <button id="authLogout" type="button" class="btn-ghost sm" data-i18n>Log out</button>
+        </div>
+      </div>
+      <p id="syncState" class="muted small mt"></p>
+    </div>
     <div class="card">
       <h2 data-i18n>Backup &amp; Transfer</h2>
-      <p class="muted">Everything is saved <b>only on this device</b> (phone and laptop each keep their own). To move recipes, orders, staff and vendors: Export on one device, send the file to yourself (WhatsApp or email), then Import on the other. Import merges with what you already have.</p>
+      <p class="muted">Not logged in? Then everything is saved <b>only on this device</b>. To move recipes, orders, staff and vendors: Export on one device, send the file to yourself (WhatsApp or email), then Import on the other. Import merges with what you already have.</p>
       <div class="row-actions">
         <button id="exportBtn" class="btn-primary" data-i18n>Export Backup (JSON)</button>
         <label class="btn-outline"><span data-i18n>Import Backup (JSON)</span><input id="importFile" type="file" accept="application/json,.json" hidden></label>

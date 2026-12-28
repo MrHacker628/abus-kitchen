@@ -1,7 +1,7 @@
 # Abu's Kitchen
 
 **Catering & Events · Goa.** Scale recipes to the plate, merge the market/kirana list, and send kitchen prep sheets (PDF) on WhatsApp.
-A static, installable web app (PWA). There's no server: all recipes and orders are saved on each device (`localStorage`).
+A static, installable web app (PWA). There's no server: all recipes and orders are saved on each device (`localStorage`). Optional login (Settings → Login & Sync, Firebase email + password) copies them to the owner's private cloud record so phone and laptop match.
 
 Live: **https://mrhacker628.github.io/abus-kitchen/**
 
@@ -21,7 +21,9 @@ Live: **https://mrhacker628.github.io/abus-kitchen/**
 - **Vendor quotes, no server:** "Quote" sends the vendor a link; they enter rates and mark items matched / replaced / unavailable, then send a reply link back. Opening or pasting the reply updates the costing and flags replacements.
 - **Reply inbox (Firebase):** when a vendor or head waiter taps Send, the reply is also stored in Firestore under a random 24-letter code from the request link. The caterer's app checks every 20 s while open, adds it by itself and deletes it. Recipes, prices and orders stay on the device. Rules: `firestore.rules` (paste into Firebase console → Firestore → Rules).
 - **Team link:** "Ask team" on the Staff lead row sends the head waiter a link; he fills in the name and number of everyone coming and sends it back. The team shows on the event (e.g. "Waiters 18 of 20"), new people join the Staff Directory, and the duty roster lists them.
-- **Staff directory** with duty assignments per phase (prep, cooking, serving, cleanup, segregation, washing) and crew changes logged with a reason.
+- **Staff directory** with duty assignments per phase (prep, cooking, serving, cleanup, segregation, washing): type a name (new names join the directory), pick the phase and a suggested task. Crew changes are logged with a reason.
+- **Order sections:** buttons at the top of the Order page (Event & Menu, Market List, Staff, Equipment, Money, Send, Show all) show one part at a time on the phone.
+- **Calendar:** the Saved tab shows a month calendar of saved orders. Cancel an order to keep it but strike it through; two live events on one day show in red.
 - **Languages:** English, Hindi, Marathi, Konkani, Kannada (`i18n.js`). Vendor and staff WhatsApp messages stay in English.
 - **Help tab** with a sample wedding demo. To show a walkthrough video, set `HELP_VIDEO` in `app.js` to a YouTube embed link.
 
@@ -49,7 +51,7 @@ Then open http://localhost:8765.
 
 ## Publish an update (GitHub Pages)
 1. Change the files.
-2. In `sw.js`, bump the version: `abus-kitchen-v27` → `abus-kitchen-v28`.
+2. In `sw.js`, bump the version: `abus-kitchen-v28` → `abus-kitchen-v29`.
 3. Commit and push:
    ```
    git add -A

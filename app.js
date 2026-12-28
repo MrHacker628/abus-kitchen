@@ -178,6 +178,15 @@ function pickVendor(list = [], cat) {
 }
 const PHASES = ['prep', 'cooking', 'serving', 'cleanup', 'segregation', 'washing'];
 const ROLES = ['Waiter', 'Head Waiter', 'Cook', 'Helper', 'Cleaner', 'Washer'];
+// Duty form: suggested tasks per phase, and the role a newly typed name gets.
+const PHASE_TASKS = {
+  prep: ['Cut vegetables', 'Clean chicken / mutton', 'Clean fish', 'Grind masala', 'Wash rice & dal', 'Marinate'],
+  cooking: ['Main cook', 'Biryani & rice', 'Curries', 'Fry starters', 'Tandoor', 'Sweets'],
+  serving: ['Buffet counter', 'Starters round', 'Drinks counter', 'Sweet counter', 'VIP table', 'Refill dishes'],
+  cleanup: ['Clear tables', 'Pack leftovers', 'Sweep the hall', 'Load the tempo'],
+  segregation: ['Wet & dry waste', 'Bag disposables', 'Return crates'],
+  washing: ['Wash big vessels', 'Wash serving dishes', 'Count utensils back'] };
+const PHASE_ROLE = { prep: 'Cook', cooking: 'Cook', serving: 'Waiter', cleanup: 'Cleaner', segregation: 'Helper', washing: 'Washer' };
 // WhatsApp number for wa.me: digits only, Indian 10-digit numbers get 91. '' means "pick the contact in WhatsApp".
 function waPhone(p) {
   let d = String(p || '').replace(/\D/g, '').replace(/^0+/, '');
@@ -354,7 +363,17 @@ function moneyReport(order, dishes, prices = {}, pay = {}, vendors = []) {
     bill, billFromRate: pp.total > 0, profit, margin: bill ? profit / bill * 100 : 0 };
 }
 
-if (typeof module !== 'undefined') module.exports = { toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, b64e, teamRequest, teamReply, applyTeam, ICATS, SAMPLE, CATS, LIB, packageItems, payPlan, moneyReport, TRIP };
+// Login sync: join this device's data (L) with the cloud copy (C). Same id on both sides: the side edited last wins.
+// Anything deleted on either device (its id is in gone) stays deleted.
+function syncMerge(L, C) {
+  const cloudWins = (+C.at || 0) > (+L.editAt || 0), gone = new Set([...(L.gone || []), ...(C.gone || [])]);
+  const [lose, win] = cloudWins ? [L, C] : [C, L];
+  const list = k => { const m = new Map(); [lose[k], win[k]].forEach(a => (Array.isArray(a) ? a : []).forEach(x => x && x.id && m.set(x.id, x))); return [...m.values()].filter(x => !gone.has(x.id)); };
+  return { biz: win.biz || lose.biz, myPhone: win.myPhone || lose.myPhone, prices: { ...lose.prices, ...win.prices }, pay: { ...lose.pay, ...win.pay },
+    dishes: list('dishes'), orders: list('orders'), staff: list('staff'), vendorList: list('vendorList'), gone: [...gone], libV: Math.max(+L.libV || 0, +C.libV || 0) };
+}
+
+if (typeof module !== 'undefined') module.exports = { syncMerge, toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, b64e, teamRequest, teamReply, applyTeam, ICATS, SAMPLE, CATS, LIB, packageItems, payPlan, moneyReport, TRIP };
 
 /* ---------------- UI ---------------- */
 const KEY = 'caterprep.v1';
@@ -400,7 +419,7 @@ function load() {
   migrate();
 }
 function save() {
-  try { storageAdapter.save(S); storageAdapter.cloud?.push(S); }
+  try { S.editAt = Date.now(); storageAdapter.save(S); storageAdapter.cloud?.push(S); }
   catch (e) { alert('Could not save on this device (storage full?). Export a backup now.\n' + e.message); }
 }
 
@@ -487,10 +506,10 @@ function renderOps() {
       }).join('')}</div>`
     : `<p class="muted small">Nobody yet. Tap <b>Ask team</b> on the Staff lead row below: your head waiter fills in the name and number of everyone coming and sends it back.
       <b>Got his reply?</b> In WhatsApp long-press it, tap Copy, then tap <b>Paste reply</b> in the Send card.</p>`;
-  setOpts($('#dutyStaff'), [...S.staff].sort((a, b) => inTeam.has(b.id) - inTeam.has(a.id))
-    .map(x => `<option value="${esc(x.id)}">${inTeam.has(x.id) ? '★ ' : ''}${esc(x.name || 'Unnamed')} (${esc(x.role)})</option>`).join(''));
+  setOpts($('#dutyNames'), [...S.staff].filter(x => x.name).sort((a, b) => inTeam.has(b.id) - inTeam.has(a.id))
+    .map(x => `<option value="${esc(x.name)}">${inTeam.has(x.id) ? '★ ' : ''}${esc(x.role)}</option>`).join(''));
   setOpts($('#dutyPhase'), PHASES.map(p => `<option value="${p}">${cap(p)}</option>`).join(''));
-  $('#dutyEmpty').hidden = S.staff.length > 0;
+  setOpts($('#dutyTasks'), (PHASE_TASKS[$('#dutyPhase').value] || []).map(t => `<option value="${esc(t)}">`).join(''));
   const duty = (o.duty || []).map((d, i) => ({ ...d, i, who: S.staff.find(x => x.id === d.staffId) }));
   $('#dutyCount').textContent = duty.length ? `· ${duty.length}` : '';
   $('#dutyList').innerHTML = PHASES.flatMap(ph => duty.filter(d => d.phase === ph)).map(d => `<div class="logrow"><span><b>${cap(d.phase)}</b> · ${esc(d.who ? `${d.who.name} (${d.who.role})` : 'Removed staff')}${d.task ? ` – ${esc(d.task)}` : ''}</span>
@@ -616,11 +635,36 @@ function renderDishes() {
 }
 
 function renderOrders() {
-  $('#orderList').innerHTML = S.orders.map((o, i) => `<div class="dish" style="animation-delay:${i * 40}ms"><p class="eyebrow">${esc(o.date || 'No date')}</p><h3>${esc(o.event || 'Untitled')}</h3>
+  renderCal();
+  $('#orderList').innerHTML = S.orders.map((o, i) => `<div class="dish${o.status === 'cancelled' ? ' off' : ''}" style="animation-delay:${i * 40}ms"><p class="eyebrow">${esc(o.date || 'No date')}${o.status === 'cancelled' ? ' · Cancelled' : ''}</p><h3>${esc(o.event || 'Untitled')}</h3>
     <div class="meta">${esc(o.venue || 'Venue TBC')} · ${o.items.length} dishes${o.client ? ` · ${esc(o.client)}` : ''}${payPlan(o).total ? ` · ${payPlan(o).balance ? `balance ${rupees(payPlan(o).balance)}` : 'paid'}` : ''}</div>
     <div class="acts"><button data-act="load" data-id="${esc(o.id)}" class="btn-outline sm">${esc(t('Open Order'))}</button>
+    <button data-act="cancel" data-id="${esc(o.id)}" class="btn-ghost sm">${esc(t(o.status === 'cancelled' ? 'Restore' : 'Cancel order'))}</button>
     <button data-act="del" data-id="${esc(o.id)}" class="btn-ghost btn-danger sm">${esc(t('Delete'))}</button></div></div>`).join('')
     || '<div class="empty"><b>No saved orders on this device</b>Tap “Save” on the Order tab. Orders are kept on each phone or computer separately: to see your phone\'s orders here, use Settings → Export Backup on the phone, then Import Backup here.</div>';
+}
+
+// Month calendar of saved orders: a gold dot per event, struck-through grey when cancelled, red when two events share a day.
+let calMonth = null, calSel = '';
+const isoDay = d => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+function renderCal() {
+  calMonth ||= new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  const y = calMonth.getFullYear(), m = calMonth.getMonth(), today = isoDay(new Date());
+  const byDay = {}; S.orders.forEach(o => o.date && (byDay[o.date] ||= []).push(o));
+  const key = d => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const inMonth = S.orders.filter(o => (o.date || '').startsWith(key(1).slice(0, 7))), off = inMonth.filter(o => o.status === 'cancelled').length;
+  const cells = Array((new Date(y, m, 1).getDay() + 6) % 7).fill('<span></span>');
+  for (let d = 1; d <= new Date(y, m + 1, 0).getDate(); d++) {
+    const k = key(d), os = byDay[k] || [], live = os.filter(o => o.status !== 'cancelled').length;
+    cells.push(`<button type="button" data-day="${k}" class="cd${k === today ? ' today' : ''}${live > 1 ? ' busy' : ''}${k === calSel ? ' sel' : ''}">${d}<i>${os.map(o => `<b class="${o.status === 'cancelled' ? 'x' : ''}"></b>`).join('')}</i></button>`);
+  }
+  const sel = byDay[calSel] || [];
+  $('#cal').innerHTML = `<div class="card-head"><button type="button" class="btn-ghost sm" data-mv="-1" aria-label="Previous month">‹</button>
+    <h2>${calMonth.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</h2><button type="button" class="btn-ghost sm" data-mv="1" aria-label="Next month">›</button></div>
+    <p class="muted small">${inMonth.length - off} booked${off ? ` · ${off} cancelled` : ''} this month. Tap a date to see its events.</p>
+    <div class="cgrid">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(w => `<span class="wd">${w}</span>`).join('')}${cells.join('')}</div>
+    ${calSel ? `<div class="mt"><p class="cat">${esc(fmtDate(calSel))}${sel.filter(o => o.status !== 'cancelled').length > 1 ? ' <span class="miss">two events on one day</span>' : ''}</p>${sel.map(o => `<div class="logrow"><span${o.status === 'cancelled' ? ' class="x"' : ''}><b>${esc(o.event || 'Untitled')}</b> · ${esc(o.venue || 'Venue TBC')} · ${+o.guests || 0} guests${o.status === 'cancelled' ? ' · Cancelled' : ''}</span>
+      <button type="button" class="btn-outline sm" data-open="${esc(o.id)}">${esc(t('Open Order'))}</button></div>`).join('') || '<p class="muted small">No events on this day.</p>'}</div>` : ''}`;
 }
 
 function renderVendors() {
@@ -954,6 +998,72 @@ function toast(msg) {
   document.body.append(el); setTimeout(() => el.remove(), 6000);
 }
 
+/* ---- Login & sync: email + password (Firebase Auth), all data in one private record per account (users/<uid>, gzipped).
+   Free on Firebase's Spark plan. The rules in firestore.rules let only the signed-in owner read or write their record. ---- */
+const AUTH_KEY = 'caterprep.auth', FS_USERS = 'https://firestore.googleapis.com/v1/projects/abus-kitchen-bd56d/databases/(default)/documents/users/';
+let auth = null; try { auth = JSON.parse(localStorage.getItem(AUTH_KEY)); } catch {}
+const keepAuth = () => auth ? localStorage.setItem(AUTH_KEY, JSON.stringify(auth)) : localStorage.removeItem(AUTH_KEY);
+const AUTH_MSG = { EMAIL_EXISTS: 'This email already has an account. Tap Log in instead.', INVALID_LOGIN_CREDENTIALS: 'Wrong email or password.', INVALID_PASSWORD: 'Wrong email or password.',
+  EMAIL_NOT_FOUND: 'No account with this email. Tap Create account.', INVALID_EMAIL: 'That email address is not valid.', MISSING_PASSWORD: 'Type a password.',
+  OPERATION_NOT_ALLOWED: 'Login is not switched on yet: in Firebase → Authentication → Sign-in method, enable Email/Password.', TOO_MANY_ATTEMPTS_TRY_LATER: 'Too many tries. Wait a few minutes.' };
+async function authCall(url, body, form) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json' }, body: form ? body : JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const code = String(j.error?.message || r.status).split(' ')[0]; throw new Error(AUTH_MSG[code] || (code.startsWith('WEAK_PASSWORD') ? 'Use a password of at least 6 letters or numbers.' : code)); }
+  return j;
+}
+async function idToken() {
+  if (auth.id && auth.exp > Date.now() + 60e3) return auth.id;
+  const j = await authCall(`https://securetoken.googleapis.com/v1/token?key=${FB_KEY}`, `grant_type=refresh_token&refresh_token=${encodeURIComponent(auth.refresh)}`, true);
+  Object.assign(auth, { id: j.id_token, refresh: j.refresh_token, exp: Date.now() + j.expires_in * 1000 }); keepAuth();
+  return auth.id;
+}
+async function signIn(create) {
+  const email = $('#authEmail').value.trim(), password = $('#authPass').value;
+  try {
+    const j = await authCall(`https://identitytoolkit.googleapis.com/v1/accounts:${create ? 'signUp' : 'signInWithPassword'}?key=${FB_KEY}`, { email, password, returnSecureToken: true });
+    auth = { uid: j.localId, email: j.email, refresh: j.refreshToken, id: j.idToken, exp: Date.now() + j.expiresIn * 1000 }; keepAuth();
+    $('#authPass').value = ''; S.syncAt = 0; await cloudSync(true);
+  } catch (e) { syncNote(e.message, true); }
+}
+const toB64 = blob => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.readAsDataURL(blob); });
+const gzip = async str => toB64(await new Response(new Blob([str]).stream().pipeThrough(new CompressionStream('gzip'))).blob());
+const gunzip = b64 => new Response(new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+let syncing = false, syncTimer = 0;
+const syncNote = (msg, bad) => { const el = $('#syncState'); if (el) { el.textContent = msg; el.classList.toggle('miss', !!bad); } };
+// Pull the cloud copy, join it with this device, write the result back. Every save runs this a few seconds later.
+async function cloudSync(loud) {
+  if (!auth || syncing || !navigator.onLine) return;
+  syncing = true; syncNote('Syncing…');
+  const e0 = S.editAt || 0;
+  try {
+    const url = FS_USERS + auth.uid, h = { Authorization: 'Bearer ' + await idToken() };
+    const r = await fetch(url, { headers: h });
+    if (!r.ok && r.status !== 404) throw new Error(r.status === 403 ? 'Cloud refused: publish the new firestore.rules in Firebase.' : 'Cloud error ' + r.status);
+    const doc = r.ok ? await r.json() : null, cloudAt = +doc?.fields?.at?.integerValue || 0;
+    if (doc && cloudAt === S.syncAt && (S.editAt || 0) <= S.syncAt) return syncNote(`Up to date · ${new Date().toTimeString().slice(0, 5)}`);
+    if (doc && cloudAt !== S.syncAt) {
+      const m = syncMerge(S, { ...JSON.parse(await gunzip(doc.fields.d.bytesValue)), at: cloudAt });
+      Object.assign(S, m); migrate(); renderAll(); // only redraw when another device changed something, so typing is not disturbed
+    }
+    const at = Date.now(), data = await gzip(JSON.stringify({ ...syncMerge(S, {}), at }));
+    if (data.length > 1e6) throw new Error('Too much data for one cloud record. Delete old orders or export a backup.'); // shortcut: one record (1 MB, ~gzipped), split per order if it ever fills
+    const w = await fetch(url, { method: 'PATCH', headers: { ...h, 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { d: { bytesValue: data }, at: { integerValue: String(at) } } }) });
+    if (!w.ok) throw new Error(w.status === 403 ? 'Cloud refused: publish the new firestore.rules in Firebase.' : 'Cloud error ' + w.status);
+    S.syncAt = at; S.editAt = (S.editAt || 0) > e0 ? at + 1 : at; // edited while syncing: stay marked for the next push
+    storageAdapter.save(S);
+    syncNote(`Synced · ${new Date().toTimeString().slice(0, 5)}`);
+  } catch (e) { syncNote(e.message, true); if (loud) alert(e.message); }
+  finally { syncing = false; renderAuth(); }
+}
+storageAdapter.cloud = { push: () => { if (auth) { clearTimeout(syncTimer); syncTimer = setTimeout(cloudSync, 3000); } } };
+function renderAuth() {
+  if (!$('#authBox')) return;
+  $('#authOut').hidden = !!auth; $('#authIn').hidden = !auth;
+  if (auth) $('#authWho').textContent = auth.email;
+}
+const bury = id => { (S.gone ||= []).includes(id) || S.gone.push(id); }; // so a sync never brings a deleted item back
+
 /* ---- Reply inbox: a vendor's / head waiter's Send also drops the reply in Firebase, and this app picks it up by itself.
    The WhatsApp link stays as the backup. Only the reply sits online, under a random 24-letter code, until it is picked up. ---- */
 const FB = 'https://firestore.googleapis.com/v1/projects/abus-kitchen-bd56d/databases/(default)/documents/replies/';
@@ -1114,13 +1224,13 @@ function initUI() {
       const v = { id: uid(), cat: add.dataset.add, name: '', phone: '', active: true, isBackup: S.vendorList.some(x => x.cat === add.dataset.add) };
       S.vendorList.push(v); save(); renderVendors(); $(`#vendorFields [data-id="${v.id}"] input`).focus(); return;
     }
-    if (e.target.closest('[data-act=rm]')) { const v = vendorOf(e.target); if (v && confirm(`Remove ${v.name || 'this vendor'}?`)) { S.vendorList = S.vendorList.filter(x => x !== v); save(); renderVendors(); renderOps(); } }
+    if (e.target.closest('[data-act=rm]')) { const v = vendorOf(e.target); if (v && confirm(`Remove ${v.name || 'this vendor'}?`)) { bury(v.id); S.vendorList = S.vendorList.filter(x => x !== v); save(); renderVendors(); renderOps(); } }
   });
   const staffOf = el => S.staff.find(x => x.id === el.closest('.sedit')?.dataset.id);
   $('#staffDir').addEventListener('input', e => { const k = e.target.dataset.s, x = staffOf(e.target); if (x && k) { x[k] = e.target.value; save(); renderOps(); } });
   $('#staffDir').addEventListener('click', e => {
     if (!e.target.closest('[data-act=rm]')) return;
-    const x = staffOf(e.target); if (x && confirm(`Remove ${x.name || 'this staff member'}?`)) { S.staff = S.staff.filter(y => y !== x); save(); renderStaffDir(); renderOps(); }
+    const x = staffOf(e.target); if (x && confirm(`Remove ${x.name || 'this staff member'}?`)) { bury(x.id); S.staff = S.staff.filter(y => y !== x); save(); renderStaffDir(); renderOps(); }
   });
   $('#addStaff').onclick = () => { S.staff.push({ id: uid(), name: '', phone: '', role: ROLES[0] }); save(); renderStaffDir(); renderOps(); $('#staffDir .sedit:last-child input').focus(); };
   $('#myPhone').addEventListener('input', e => { S.myPhone = e.target.value.trim(); save(); });
@@ -1131,10 +1241,14 @@ function initUI() {
     $('#adjReason').value = ''; save(); renderOps();
   };
   $('#adjLog').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) { S.cur.adjust.splice(+b.dataset.i, 1); save(); renderOps(); } });
+  $('#dutyPhase').onchange = () => { $('#dutyTask').value = ''; renderOps(); };
   $('#dutyAdd').onclick = () => {
-    if (!$('#dutyStaff').value) return alert('Add your staff in Settings first.');
-    (S.cur.duty ||= []).push({ staffId: $('#dutyStaff').value, phase: $('#dutyPhase').value, task: $('#dutyTask').value.trim() });
-    $('#dutyTask').value = ''; save(); renderOps();
+    const name = $('#dutyStaff').value.trim(), phase = $('#dutyPhase').value;
+    if (!name) return alert('Type the name of the person.');
+    let x = S.staff.find(y => (y.name || '').trim().toLowerCase() === name.toLowerCase());
+    if (!x) S.staff.push(x = { id: uid(), name, phone: '', role: PHASE_ROLE[phase] || ROLES[3] });
+    (S.cur.duty ||= []).push({ staffId: x.id, phase, task: $('#dutyTask').value.trim() });
+    $('#dutyStaff').value = $('#dutyTask').value = ''; save(); renderOps(); renderStaffDir();
   };
   $('#dutyList').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -1209,7 +1323,7 @@ function initUI() {
     const d = dishById(b.dataset.id);
     if (b.dataset.act === 'edit') return openDish(d);
     if (confirm(`Delete "${d.name}"? This cannot be undone (export a backup first if unsure).`)) {
-      S.dishes = S.dishes.filter(x => x !== d);
+      bury(d.id); S.dishes = S.dishes.filter(x => x !== d);
       S.cur.items = S.cur.items.filter(it => it.dishId !== d.id);
       save(); renderAll();
     }
@@ -1218,8 +1332,31 @@ function initUI() {
     const b = e.target.closest('button'); if (!b) return;
     const o = S.orders.find(x => x.id === b.dataset.id);
     if (b.dataset.act === 'load') { S.cur = structuredClone(o); save(); renderOrder(); document.querySelector('[data-tab=order]').click(); }
-    else if (confirm(`Delete saved order "${o.event || 'Untitled'}"?`)) { S.orders = S.orders.filter(x => x !== o); save(); renderOrders(); }
+    else if (b.dataset.act === 'cancel') {
+      if (o.status !== 'cancelled' && !confirm(`Mark "${o.event || 'Untitled'}" as cancelled? It stays saved and you can restore it.`)) return;
+      o.status = o.status === 'cancelled' ? '' : 'cancelled';
+      if (S.cur.id === o.id) S.cur.status = o.status; // so a later Save of the open order keeps it
+      save(); renderOrders();
+    }
+    else if (confirm(`Delete saved order "${o.event || 'Untitled'}"?`)) { bury(o.id); S.orders = S.orders.filter(x => x !== o); save(); renderOrders(); }
   });
+
+  $('#cal').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.mv) calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + +b.dataset.mv, 1);
+    else if (b.dataset.day) calSel = calSel === b.dataset.day ? '' : b.dataset.day;
+    else if (b.dataset.open) { S.cur = structuredClone(S.orders.find(x => x.id === b.dataset.open)); save(); renderOrder(); return document.querySelector('[data-tab=order]').click(); }
+    renderCal();
+  });
+  // Order page sections: show one card group at a time so the phone needs less scrolling.
+  const showSec = sec => {
+    document.querySelectorAll('#osec button').forEach(b => b.classList.toggle('active', b.dataset.sec === sec));
+    document.querySelectorAll('#tab-order .card[data-sec]').forEach(c => { c.hidden = sec !== 'all' && c.dataset.sec !== sec; });
+  };
+  $('#osec').onclick = e => { const b = e.target.closest('[data-sec]'); if (!b) return; showSec(b.dataset.sec);
+    const c = $('#tab-order .card[data-sec]:not([hidden])'); // bring the section's top under the sticky buttons, only if it went above them
+    if (c && c.getBoundingClientRect().top < $('#osec').getBoundingClientRect().bottom) c.scrollIntoView({ block: 'start' }); };
+  showSec(matchMedia('(min-width: 980px)').matches ? 'all' : 'event');
 
   $('#ingRows').addEventListener('input', e => {
     const f = e.target.dataset.f; if (!f) return;
@@ -1282,6 +1419,16 @@ function initUI() {
   };
   openLink();
   checkInbox(); setInterval(checkInbox, 20000);
+  renderAuth(); cloudSync();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) cloudSync(); }); addEventListener('online', () => cloudSync());
+  $('#authLogin').onclick = () => signIn(false); $('#authCreate').onclick = () => signIn(true);
+  $('#authSync').onclick = () => cloudSync(true);
+  $('#authLogout').onclick = () => { if (confirm('Log out? Your data stays on this device; it just stops syncing.')) { auth = null; keepAuth(); syncNote(''); renderAuth(); } };
+  $('#authForgot').onclick = async () => {
+    const email = $('#authEmail').value.trim(); if (!email) return alert('Type your email first.');
+    try { await authCall(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${FB_KEY}`, { requestType: 'PASSWORD_RESET', email }); alert('Password reset email sent. Check your inbox.'); }
+    catch (e) { alert(e.message); }
+  };
   document.addEventListener('visibilitychange', checkInbox); addEventListener('online', checkInbox);
   addEventListener('hashchange', openLink); // the app was already open: only the #part of the address changes, the page does not reload
 }
