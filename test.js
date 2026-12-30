@@ -64,6 +64,7 @@ assert.match(by('Staff lead').text, /Waiters: 24/);                             
 assert.match(by('Staff lead').text, /Prep: Ramesh \(Cook\) - Cut onions/);
 assert.match(by('Staff lead').text, /Reporting:\* 15:30/);
 assert.deepEqual(dispatchList({ items: [] }, SAMPLE), [], 'nothing to send for an empty order');
+assert.ok(!dispatchList(ev, SAMPLE, vendors, '')[0].text.includes('ABU'), 'no business name set: never prints another caterer\'s name');
 { // ticked "in stock" items are left out of vendor orders and quote requests
   const all = msgs.flatMap(m => m.items), x = all[0], k = x.n.trim().toLowerCase() + '|' + x.b;
   const left = dispatchList({ ...ev, have: { [k]: 1 } }, SAMPLE, vendors).flatMap(m => m.items);

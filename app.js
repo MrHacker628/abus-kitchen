@@ -5,7 +5,7 @@ const CATS = ['Rice/Biryani', 'Gravy', 'Starter', 'Dessert', 'Goan Special', 'Ve
 const LIB = typeof MENU_LIB !== 'undefined' ? MENU_LIB : require('./menu.js'); // dish library + ready packages (menu.js)
 // Vendor buckets: each category can go to its own vendor.
 const ICATS = ['Bhaji / Kachha Masala', 'Sukha Masala', 'Ration', 'Dairy', 'Meat & Seafood', 'Disposables & Utensils', 'Extras (Tea / Paan / Counters)'];
-const DISP = ICATS[5], STAFF_LEAD = 'Staff lead';
+const DISP = ICATS[5], STAFF_LEAD = 'Staff lead', BIZ_FALLBACK = 'Catering & Events'; // printed only when Settings has no business name
 // Category names before the vendor-bucket upgrade, so old recipes and backups keep working.
 const OLD_CAT = { Produce: ICATS[0], Spices: ICATS[1], Grocery: ICATS[2], Dairy: ICATS[3], Meat: ICATS[4], Disposables: ICATS[5] };
 const catOf = c => OLD_CAT[c] || (ICATS.includes(c) ? c : ICATS[2]);
@@ -222,10 +222,10 @@ function buyLines(order, all) {
   return [...rec, ...ext];
 }
 // One WhatsApp message per vendor (categories sharing a number are merged) + a duty roster for the staff lead.
-function dispatchList(order, dishes, vendors = [], biz = "Abu's Kitchen", staff = []) {
+function dispatchList(order, dishes, vendors = [], biz = BIZ_FALLBACK, staff = []) {
   const { parts, equip, total: all } = compute(order, dishes), total = buyLines(order, all);
   const g = Math.round(+order.guests || 0), plan = staffPlan(g, parts, order.pkgWaiters), forG = g ? ` (${g} guests)` : '';
-  const head = title => [`*${title} - ${String(biz || "Abu's Kitchen").toUpperCase()}*`, `📅 *Date:* ${fmtDate(order.date)}`];
+  const head = title => [`*${title} - ${String(biz || BIZ_FALLBACK).toUpperCase()}*`, `📅 *Date:* ${fmtDate(order.date)}`];
   const disp = equip.filter(e => e.category === 'disposable');
   const cats = ICATS.filter(c => total.some(l => l.cat === c) || (c === DISP && (plan || disp.length)));
   const groups = new Map();
@@ -450,7 +450,7 @@ function migrate() {
 }
 function load() {
   try { S = storageAdapter.load(); } catch { S = null; }
-  if (!S || !Array.isArray(S.dishes)) S = { biz: "Abu's Kitchen", dishes: structuredClone(SAMPLE), orders: [], cur: blankOrder() };
+  if (!S || !Array.isArray(S.dishes)) S = { biz: '', dishes: structuredClone(SAMPLE), orders: [], cur: blankOrder() };
   migrate();
 }
 function save() {
@@ -748,9 +748,15 @@ function renderStaffDir() {
     <select data-s="role" aria-label="Role">${opts(ROLES, x.role)}</select>
     <button type="button" class="rm" data-act="rm" aria-label="Remove staff member">✕</button></div>`).join('') || '<p class="muted small">No staff added yet.</p>';
 }
+// Each caterer sees their own name in the header; a new one is asked for it on the Order screen.
+function renderBrand() {
+  const n = (S.biz || '').trim();
+  $('.brand-text b').textContent = n || 'Your business name'; $('.brand').setAttribute('aria-label', n || BIZ_FALLBACK);
+  $('#heroBiz').textContent = n ? `${n} · Catering & Events` : 'Catering & Events'; $('#bizSetup').hidden = !!n;
+}
 function renderAll() {
   renderOrder(); renderDishes(); renderOrders(); renderVendors(); renderStaffDir();
-  $('#biz').value = S.biz; $('#myPhone').value = S.myPhone || ''; $('#bizAddr').value = S.bizAddr || '';
+  renderBrand(); $('#biz').value = S.biz; $('#myPhone').value = S.myPhone || ''; $('#bizAddr').value = S.bizAddr || '';
   $('#helpVideo').innerHTML = HELP_VIDEO
     ? `<div class="video"><iframe src="${esc(HELP_VIDEO)}" title="Walkthrough video" allow="encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>`
     : `<p class="muted">${esc(t('Video coming soon.'))}</p>`;
@@ -805,7 +811,7 @@ function pdfStart(kind, parts) {
 
   rule(12, 1.2); rule(13.6, 0.2);
   doc.setFont('times', 'bold'); doc.setFontSize(22); doc.setTextColor(...INK);
-  doc.text(S.biz || "Abu's Kitchen", W / 2, 25, { align: 'center' });
+  doc.text(S.biz || BIZ_FALLBACK, W / 2, 25, { align: 'center' });
   doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...GOLD); doc.setCharSpace(2);
   doc.text(kind, W / 2, 31, { align: 'center' }); doc.setCharSpace(0);
   doc.setFont('times', 'italic'); doc.setFontSize(15); doc.setTextColor(...INK);
@@ -826,7 +832,7 @@ function pdfFinish(doc) {
   for (let i = 1; i <= pages; i++) {
     doc.setPage(i); doc.setDrawColor(184, 145, 42); doc.setLineWidth(0.2); doc.line(14, 285, W - 14, 285);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...SAND);
-    doc.text(`${S.biz || "Abu's Kitchen"}  ·  ${o.event || 'Event'}`, 14, 290);
+    doc.text(`${S.biz || BIZ_FALLBACK}  ·  ${o.event || 'Event'}`, 14, 290);
     doc.text(`Page ${i} of ${pages}`, W - 14, 290, { align: 'right' });
   }
   return doc;
@@ -906,7 +912,7 @@ function buildBillPdf() {
   if (!window.jspdf) { alert('PDF library not loaded yet. Open the app once while online, then it works offline.'); return null; }
   const o = S.cur, p = payPlan(o), { parts } = compute(o, S.dishes);
   if (!p.total) { alert('Enter guests and the rate per plate first.'); return null; }
-  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), W = 210, biz = S.biz || "Abu's Kitchen";
+  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), W = 210, biz = S.biz || BIZ_FALLBACK;
   const GOLD = [184, 145, 42], INK = [28, 26, 24], SAND = [120, 112, 100], CREAM = [250, 245, 230], GREEN = [22, 128, 61], RED = [176, 42, 42];
   const rule = (y, w = 0.6) => { doc.setDrawColor(...GOLD); doc.setLineWidth(w); doc.line(14, y, W - 14, y); };
   const table = { theme: 'grid', margin: { left: 14, right: 14, top: 20, bottom: 18 },
@@ -1365,13 +1371,13 @@ function initUI() {
       if (!waPhone(S.myPhone) && !confirm('Add your WhatsApp number in Settings so the team list comes straight back to you.\n\nSend the team link anyway?')) return;
       const o = S.cur, crew = crewCounts(staffPlan(o.guests, compute(o, S.dishes).parts, o.pkgWaiters), o.adjust);
       const link = await shortLink(`#team=${b64e(inboxAsk(o, teamRequest(o, crew, S.biz, S.myPhone)))}`);
-      return openWa(m.phone, [`*TEAM REQUEST - ${String(S.biz || "Abu's Kitchen").toUpperCase()}*`, `${o.event || 'Event'} · ${fmtDate(o.date)} · ${o.venue || '-'}`,
+      return openWa(m.phone, [`*TEAM REQUEST - ${String(S.biz || BIZ_FALLBACK).toUpperCase()}*`, `${o.event || 'Event'} · ${fmtDate(o.date)} · ${o.venue || '-'}`,
         ...crew.filter(c => c[1] > 0).map(([k, n]) => `• ${k}: ${n}`), '', 'Please open this link, write the name and number of everyone coming, and tap Send:', link].join('\n'));
     }
     if (b.dataset.act === 'quote') {
       if (!waPhone(S.myPhone) && !confirm('Add your WhatsApp number in Settings so the vendor\'s quote comes straight back to you.\n\nSend the quote link anyway?')) return;
       const link = await shortLink(`#quote=${b64e(inboxAsk(S.cur, quoteRequest(S.cur, m, S.biz, S.myPhone)))}`);
-      return openWa(m.phone, [`*QUOTE REQUEST - ${String(S.biz || "Abu's Kitchen").toUpperCase()}*`, `${S.cur.event || 'Event'} · ${fmtDate(S.cur.date)}`, `${m.count} items (${m.key})`, '',
+      return openWa(m.phone, [`*QUOTE REQUEST - ${String(S.biz || BIZ_FALLBACK).toUpperCase()}*`, `${S.cur.event || 'Event'} · ${fmtDate(S.cur.date)}`, `${m.count} items (${m.key})`, '',
         'Please open this link, fill in your rates and tap Send:', link].join('\n'));
     }
     const sent = (S.cur.sent ||= {});
@@ -1499,7 +1505,7 @@ function initUI() {
   $('#payRemind').onclick = () => {
     const o = S.cur, p = payPlan(o);
     if (!p.total) return alert('Enter guests and the rate per plate first.');
-    openWa(waPhone(o.clientPhone), [`Dear ${o.client || 'Sir/Madam'},`, `Thank you for booking ${S.biz || "Abu's Kitchen"} for ${o.event || 'your event'} on ${fmtDate(o.date)} (${Math.round(+o.guests)} guests).`,
+    openWa(waPhone(o.clientPhone), [`Dear ${o.client || 'Sir/Madam'},`, `Thank you for booking ${S.biz || BIZ_FALLBACK} for ${o.event || 'your event'} on ${fmtDate(o.date)} (${Math.round(+o.guests)} guests).`,
       `Bill: ${rupees(p.total)}`, `Received: ${rupees(p.paid)}`, `*Balance: ${rupees(p.balance)}*`, p.next ? `Next payment: ${p.next.label} ${rupees(p.next.left)}` : 'Fully paid, thank you!',
       'GPay / PhonePe / Cash accepted.'].join('\n'));
   };
@@ -1605,7 +1611,8 @@ function initUI() {
     save(); renderAll(); $('#dishDlg').close();
   });
 
-  $('#biz').addEventListener('input', e => { S.biz = e.target.value; save(); });
+  $('#biz').addEventListener('input', e => { S.biz = e.target.value; save(); renderBrand(); });
+  $('#bizSetup').onsubmit = e => { e.preventDefault(); const n = $('#bizFirst').value.trim().slice(0, 60); if (!n) return; S.biz = n; save(); renderAll(); toast(`✓ Saved: ${n}. Change it any time in Settings.`); };
   $('#exportBtn').onclick = exportBackup;
   $('#importFile').addEventListener('change', e => { if (e.target.files[0]) importBackup(e.target.files[0]); e.target.value = ''; });
 

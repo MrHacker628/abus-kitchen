@@ -484,3 +484,4 @@ dialog h3 small { font: 500 .8rem var(--sans); }
 .eqadd > * { min-width: 0; }
 .eqadd #eqName { flex: 1 1 100%; } .eqadd select { flex: 1 1 8rem; width: auto; } .eqadd #eqN { flex: 0 0 4.5rem; width: 4.5rem; }
 @media (max-width: 600px) { #equipBody .ops { grid-template-columns: 1fr; } }
+.bizsetup { display: grid; gap: .4rem; border-color: var(--gold); } .bizsetup small { color: var(--muted); }

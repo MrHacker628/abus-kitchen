@@ -28,7 +28,7 @@
 <header class="top">
   <a class="brand" href="#" aria-label="Abu's Kitchen">
     <img class="crest" src="icons/monogram-128.png" alt="" width="40" height="40">
-    <span class="brand-text"><b>Abu&rsquo;s Kitchen</b><small>CATERING &amp; EVENTS · GOA</small></span>
+    <span class="brand-text"><b></b><small>CATERING &amp; EVENTS · GOA</small></span>
   </a>
   <nav class="tabs" aria-label="Sections">
     <button data-tab="order" class="active" data-i18n>Order</button>
@@ -61,8 +61,10 @@
 <main>
   <!-- ORDER -->
   <section id="tab-order" class="tab active">
+    <form id="bizSetup" class="card bizsetup" hidden><b>What&rsquo;s your business name?</b><small>It goes on your client bills, kitchen PDF and WhatsApp messages.</small>
+      <div class="eqadd"><input id="bizFirst" placeholder="e.g. Fernandes Caterers" aria-label="Business name" maxlength="60" required><button class="btn-cta sm">Save</button></div></form>
     <details class="hero" id="hero">
-      <summary><span class="eyebrow">Abu&rsquo;s Kitchen · Catering &amp; Events</span><h1>Precision Prep for <em>Goa’s Finest</em> Kitchens</h1></summary>
+      <summary><span class="eyebrow" id="heroBiz">Catering &amp; Events</span><h1>Precision Prep for <em>Goa’s Finest</em> Kitchens</h1></summary>
       <p class="lede">Scale every recipe to the plate, merge the market list, and send the kitchen a polished prep sheet in one touch.</p>
     </details>
 
@@ -262,7 +264,7 @@
     <div class="card">
       <h2 data-i18n>Your House</h2>
       <div class="grid">
-        <label>Business name (printed on the kitchen PDF)<input id="biz"></label>
+        <label>Business name (on bills, PDFs and WhatsApp)<input id="biz"></label>
         <label>Your WhatsApp number (vendor quotes come back here)<input id="myPhone" type="tel" inputmode="tel" placeholder="WhatsApp number"></label>
         <label class="full">Address &amp; email (printed on the client bill)<input id="bizAddr" placeholder="Shop no., area, town, Goa · email"></label>
       </div>
