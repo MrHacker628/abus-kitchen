@@ -131,6 +131,7 @@ main { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; over
 .vrow small { color: var(--muted); font-size: .78rem; }
 .vrow .sent { color: #2E7D32; font-weight: 700; }
 .vrow button { flex: none; }
+.vlist { margin: 0 0 .5rem; } .vlist .rm { width: 30px; height: 30px; margin-left: .5rem; } .vlist .linkish { margin-left: .5rem; }
 .vrow .bad, .miss { color: var(--danger); font-weight: 700; }
 .rate { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem; padding: .4rem 0 .65rem; border-bottom: 1px solid var(--hair); }
 .rate span { font-size: .8rem; color: var(--muted); margin-right: .35rem; }

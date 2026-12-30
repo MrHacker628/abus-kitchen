@@ -231,7 +231,7 @@ function dispatchList(order, dishes, vendors = [], biz = "Abu's Kitchen", staff 
     if (order.deliverBy) lines.push(`⏰ *Deliver by:* ${order.deliverBy} sharp`);
     const items = [];
     for (const c of gr.cats) {
-      const its = total.filter(l => l.cat === c).map(l => ({ n: l.name, code: l.itemCode || '', q: l.q, b: l.b }));
+      const its = total.filter(l => l.cat === c).map(l => ({ n: l.name, code: l.itemCode || '', q: l.q, b: l.b, k: haveKey(l) }));
       if (c === DISP) {
         disp.forEach(e => its.push({ n: e.itemName, code: '', q: e.total, b: 'pcs' }));
         if (plan) plan.sup.forEach(([n, q, b]) => its.push({ n, code: '', q, b }));
@@ -402,7 +402,7 @@ if (typeof module !== 'undefined') module.exports = { syncMerge, toBase, fmt, sc
 
 /* ---------------- UI ---------------- */
 const KEY = 'caterprep.v1';
-let S, view = 'dish', editing = null, heroHas = null, lang = 'en';
+let S, view = 'dish', editing = null, heroHas = null, lang = 'en', openV = new Set(); // openV: vendor rows showing their list
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -545,12 +545,16 @@ function renderOps() {
   const rateRow = id => { const v = S.vendorList.find(x => x.id === id); if (!v) return ''; const r = v.ratings?.[o.id] || {};
     return `<div class="rate" data-vid="${esc(id)}"><span>Rate ${esc(v.name || 'vendor')}</span>${[1, 2, 3, 4, 5].map(n => `<button type="button" class="star${n <= (r.s || 0) ? ' on' : ''}" data-star="${n}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`).join('')}
       <input data-rnote value="${esc(r.c || '')}" placeholder="Comment: on time? quality?" aria-label="Comment about ${esc(v.name || 'vendor')}"></div>`; };
+  const all = compute(o, S.dishes).total;
+  // Check one vendor's list before sending: ✕ ticks the item as in stock (same as the market list), Put back unticks it.
+  const vlist = m => `<ul class="lines vlist">${m.items.map(i => `<li><div class="ln"><span>${esc(i.n)}</span><i></i><b>${fmt(i.q, i.b)}</b>${i.k ? `<button type="button" class="rm" data-unhave="0" data-hk="${esc(i.k)}" aria-label="Remove ${esc(i.n)}, I have it">✕</button>` : ''}</div></li>`).join('')
+    + all.filter(l => m.cats.includes(l.cat) && o.have?.[haveKey(l)]).map(l => `<li class="have"><div class="ln"><span>${esc(l.name)}</span><i></i><b>✓ in stock · ${fmt(l.q, l.b)}</b><button type="button" class="linkish" data-unhave="1" data-hk="${esc(haveKey(l))}">Put back</button></div></li>`).join('')}</ul>`;
   $('#dispatch').innerHTML = dispatchList(o, S.dishes, S.vendorList, S.biz, S.staff).map(m => {
-    const q = o.quotes?.[m.key], bad = q ? q.items.filter(i => i.st !== 'matched').length : 0;
+    const q = o.quotes?.[m.key], bad = q ? q.items.filter(i => i.st !== 'matched').length : 0, open = m.key !== STAFF_LEAD && openV.has(m.key);
     return `<div class="vrow"><div><b>${esc(m.key)}</b>
     <small>${m.count} ${m.key === STAFF_LEAD ? 'role' : 'item'}${m.count === 1 ? '' : 's'} · ${m.phone ? `${m.who ? esc(m.who) + ' ' : ''}+${m.phone}` : 'no number saved'}${sent[m.key] ? ` · <span class="sent">✓ Sent ${esc(sent[m.key])}</span>` : ''}${q ? ` · <span class="${bad ? 'bad' : 'sent'}">Quote${q.by ? ' from ' + esc(q.by) : ''}${q.ph ? ' ' + esc(q.ph) : ''}${bad ? ` ⚠ ${bad}` : ' ✓'}</span>` : ''}</small></div>
-    <div class="vbtns">${m.key === STAFF_LEAD ? `<button class="btn-ghost sm" data-act="team" data-key="${esc(m.key)}">${t('Ask team')}</button>` : `<button class="btn-ghost sm" data-act="quote" data-key="${esc(m.key)}">${t('Quote')}</button>`}<button class="btn-ghost sm" data-act="copy" data-key="${esc(m.key)}">${t('Copy')}</button>
-    <button class="btn-cta sm" data-act="send" data-key="${esc(m.key)}">${t(sent[m.key] ? 'Resend' : 'Send')}</button></div></div>${rateNow ? m.ids.map(rateRow).join('') : ''}`;
+    <div class="vbtns">${m.key === STAFF_LEAD ? `<button class="btn-ghost sm" data-act="team" data-key="${esc(m.key)}">${t('Ask team')}</button>` : `<button class="btn-ghost sm" data-act="view" data-key="${esc(m.key)}" aria-expanded="${open}">${t(open ? 'Hide list' : 'See list')}</button><button class="btn-ghost sm" data-act="quote" data-key="${esc(m.key)}">${t('Quote')}</button>`}<button class="btn-ghost sm" data-act="copy" data-key="${esc(m.key)}">${t('Copy')}</button>
+    <button class="btn-cta sm" data-act="send" data-key="${esc(m.key)}">${t(sent[m.key] ? 'Resend' : 'Send')}</button></div></div>${open ? vlist(m) : ''}${rateNow ? m.ids.map(rateRow).join('') : ''}`;
   }).join('') || '<div class="empty"><b>Nothing to send yet</b>Add dishes, or enter the guest count for the staff roster.</div>';
   renderEquip();
 }
@@ -1318,7 +1322,10 @@ function initUI() {
   $('#dispatch').addEventListener('change', e => { if (e.target.matches('[data-rnote]')) rate(e.target, r => { r.c = e.target.value.trim().slice(0, 200); }); });
   $('#dispatch').addEventListener('click', async e => {
     const st = e.target.closest('[data-star]'); if (st) return rate(st, r => { r.s = +st.dataset.star; });
+    const h = e.target.closest('[data-hk]');
+    if (h) { S.cur.have ||= {}; h.dataset.unhave === '1' ? delete S.cur.have[h.dataset.hk] : (S.cur.have[h.dataset.hk] = 1); save(); return renderOrder(); }
     const b = e.target.closest('button[data-key]'); if (!b) return;
+    if (b.dataset.act === 'view') { openV.has(b.dataset.key) ? openV.delete(b.dataset.key) : openV.add(b.dataset.key); return renderOps(); }
     const m = dispatchList(S.cur, S.dishes, S.vendorList, S.biz, S.staff).find(x => x.key === b.dataset.key); if (!m) return;
     if (b.dataset.act === 'copy') return copyText(m.text, b);
     if (b.dataset.act === 'team') {
