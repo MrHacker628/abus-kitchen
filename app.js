@@ -748,12 +748,8 @@ function renderStaffDir() {
     <select data-s="role" aria-label="Role">${opts(ROLES, x.role)}</select>
     <button type="button" class="rm" data-act="rm" aria-label="Remove staff member">✕</button></div>`).join('') || '<p class="muted small">No staff added yet.</p>';
 }
-// Each caterer sees their own name in the header; a new one is asked for it on the Order screen.
-function renderBrand() {
-  const n = (S.biz || '').trim();
-  $('.brand-text b').textContent = n || 'Your business name'; $('.brand').setAttribute('aria-label', n || BIZ_FALLBACK);
-  $('#heroBiz').textContent = n ? `${n} · Catering & Events` : 'Catering & Events'; $('#bizSetup').hidden = !!n;
-}
+// The header always says Abu's Kitchen (the app); the business name goes only on bills, PDFs and messages. A new caterer is asked for it.
+function renderBrand() { $('#bizSetup').hidden = !!(S.biz || '').trim(); }
 function renderAll() {
   renderOrder(); renderDishes(); renderOrders(); renderVendors(); renderStaffDir();
   renderBrand(); $('#biz').value = S.biz; $('#myPhone').value = S.myPhone || ''; $('#bizAddr').value = S.bizAddr || '';
