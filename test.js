@@ -69,6 +69,12 @@ assert.deepEqual(dispatchList({ items: [] }, SAMPLE), [], 'nothing to send for a
   const left = dispatchList({ ...ev, have: { [k]: 1 } }, SAMPLE, vendors).flatMap(m => m.items);
   assert.ok(!left.some(i => i.n === x.n && i.b === x.b), 'in-stock item not ordered');
   assert.equal(left.length, all.length - 1, 'everything else still ordered');
+  // changed amount (base units) and an extra item reach the vendor message; the recipe amount is kept as "was"
+  const ch = dispatchList({ ...ev, mktAdj: { [k]: 1500 }, mktAdd: [{ id: 'x1', n: 'Ice', q: 20, u: 'kg', cat: x.cat || ICATS[0] }] }, SAMPLE, vendors);
+  const its = ch.flatMap(m => m.items), it = its.find(i => i.k === k);
+  assert.equal(it.q, 1500); assert.equal(it.was, x.q);
+  assert.ok(its.some(i => i.n === 'Ice' && i.q === 20000 && i.b === 'g' && i.xid === 'x1'), 'extra item ordered');
+  assert.ok(ch.some(m => m.text.includes('Ice: 20 kg')), 'extra item in WhatsApp text');
 }
 assert.equal(pickVendor(vendors, 'Dairy'), null);
 

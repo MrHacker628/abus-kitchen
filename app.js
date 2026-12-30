@@ -212,9 +212,18 @@ function fmtDate(d) {
   const t = d ? new Date(d + 'T00:00') : null;
   return t && !isNaN(t) ? t.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : (d || '-');
 }
+// What vendors get for this order: recipe lines minus in-stock ticks, amounts changed by hand (order.mktAdj, base units), plus extra items (order.mktAdd).
+// Recipes and the kitchen PDF are not touched.
+function buyLines(order, all) {
+  const adj = order.mktAdj || {};
+  const rec = all.filter(l => !order.have?.[haveKey(l)]).map(l => { const k = haveKey(l), q = adj[k]; return typeof q === 'number' && q >= 0 && q !== l.q ? { ...l, q, was: l.q, k } : { ...l, k }; }).filter(l => l.q > 0);
+  const ext = (order.mktAdd || []).filter(x => x.n && +x.q > 0 && ICATS.includes(x.cat))
+    .map(x => { const [q, b] = toBase(+x.q, x.u); return { name: x.n, cat: x.cat, q, b, itemCode: '', xid: x.id }; });
+  return [...rec, ...ext];
+}
 // One WhatsApp message per vendor (categories sharing a number are merged) + a duty roster for the staff lead.
 function dispatchList(order, dishes, vendors = [], biz = "Abu's Kitchen", staff = []) {
-  const { parts, equip, total: all } = compute(order, dishes), total = all.filter(l => !order.have?.[haveKey(l)]); // ticked "have it" = not ordered
+  const { parts, equip, total: all } = compute(order, dishes), total = buyLines(order, all);
   const g = Math.round(+order.guests || 0), plan = staffPlan(g, parts, order.pkgWaiters), forG = g ? ` (${g} guests)` : '';
   const head = title => [`*${title} - ${String(biz || "Abu's Kitchen").toUpperCase()}*`, `📅 *Date:* ${fmtDate(order.date)}`];
   const disp = equip.filter(e => e.category === 'disposable');
@@ -231,7 +240,7 @@ function dispatchList(order, dishes, vendors = [], biz = "Abu's Kitchen", staff 
     if (order.deliverBy) lines.push(`⏰ *Deliver by:* ${order.deliverBy} sharp`);
     const items = [];
     for (const c of gr.cats) {
-      const its = total.filter(l => l.cat === c).map(l => ({ n: l.name, code: l.itemCode || '', q: l.q, b: l.b, k: haveKey(l) }));
+      const its = total.filter(l => l.cat === c).map(l => ({ n: l.name, code: l.itemCode || '', q: l.q, b: l.b, k: l.k, was: l.was, xid: l.xid }));
       if (c === DISP) {
         disp.forEach(e => its.push({ n: e.itemName, code: '', q: e.total, b: 'pcs' }));
         if (plan) plan.sup.forEach(([n, q, b]) => its.push({ n, code: '', q, b }));
@@ -378,7 +387,7 @@ function moneyReport(order, dishes, prices = {}, pay = {}, vendors = []) {
   const rc = reconcile(equip, order.recon), other = Math.max(0, +order.otherCost || 0);
   const plates = +order.guests || Math.max(0, ...parts.filter(p => p.dish.unit === 'plates').map(p => p.qty));
   const g = Math.round(+order.guests || 0), disp = equip.filter(e => e.category === 'disposable').map(e => ({ name: e.itemName, cat: DISP, q: e.total, b: 'pcs' }));
-  const buy = consolidate([...total, ...disp, ...(plan ? plan.sup.map(([name, q, b]) => ({ name, cat: DISP, q, b })) : [])]);
+  const buy = consolidate([...total, ...buyLines(order, []), ...disp, ...(plan ? plan.sup.map(([name, q, b]) => ({ name, cat: DISP, q, b })) : [])]); // buyLines(order, []) = extra market items, they cost money too
   const c = costing(buy, prices, { staff: handStaff ?? staffAuto, other: other + transport + rc.loss, profit: order.profit ?? 30, plates, quoted: qs.rates, foodOverride: order.foodOverride });
   const pp = payPlan(order), bill = pp.total || c.quote, profit = bill - c.cost;
   const vendorPay = dispatchList(order, dishes, vendors).filter(m => m.key !== STAFF_LEAD)
@@ -547,8 +556,14 @@ function renderOps() {
       <input data-rnote value="${esc(r.c || '')}" placeholder="Comment: on time? quality?" aria-label="Comment about ${esc(v.name || 'vendor')}"></div>`; };
   const all = compute(o, S.dishes).total;
   // Check one vendor's list before sending: ✕ ticks the item as in stock (same as the market list), Put back unticks it.
-  const vlist = m => `<ul class="lines vlist">${m.items.map(i => `<li><div class="ln"><span>${esc(i.n)}</span><i></i><b>${fmt(i.q, i.b)}</b>${i.k ? `<button type="button" class="rm" data-unhave="0" data-hk="${esc(i.k)}" aria-label="Remove ${esc(i.n)}, I have it">✕</button>` : ''}</div></li>`).join('')
-    + all.filter(l => m.cats.includes(l.cat) && o.have?.[haveKey(l)]).map(l => `<li class="have"><div class="ln"><span>${esc(l.name)}</span><i></i><b>✓ in stock · ${fmt(l.q, l.b)}</b><button type="button" class="linkish" data-unhave="1" data-hk="${esc(haveKey(l))}">Put back</button></div></li>`).join('')}</ul>`;
+  // Tap an amount to change it, + Add for items no recipe has. All for this order only.
+  const vitem = i => i.xid ? `<li><div class="ln"><span>${esc(i.n)} <small>· extra</small></span><i></i><b>${fmt(i.q, i.b)}</b><button type="button" class="rm" data-xrm="${esc(i.xid)}" aria-label="Remove extra ${esc(i.n)}">✕</button></div></li>`
+    : !i.k ? `<li><div class="ln"><span>${esc(i.n)}</span><i></i><b>${fmt(i.q, i.b)}</b></div></li>`
+    : `<li><div class="ln"><span>${esc(i.n)}</span><i></i><button type="button" class="linkish" data-qe="${esc(i.k)}" data-b="${esc(i.b)}" data-q="${i.q}" aria-label="Change amount of ${esc(i.n)}">${fmt(i.q, i.b)}</button><button type="button" class="rm" data-unhave="0" data-hk="${esc(i.k)}" aria-label="Remove ${esc(i.n)}, I have it">✕</button></div>${i.was != null ? `<small>Recipe says ${fmt(i.was, i.b)} <button type="button" class="linkish" data-qr="${esc(i.k)}">Back to ${fmt(i.was, i.b)}</button></small>` : ''}</li>`;
+  const vlist = m => `<ul class="lines vlist">${m.items.map(vitem).join('')
+    + all.filter(l => m.cats.includes(l.cat) && o.have?.[haveKey(l)]).map(l => `<li class="have"><div class="ln"><span>${esc(l.name)}</span><i></i><b>✓ in stock · ${fmt(l.q, l.b)}</b><button type="button" class="linkish" data-unhave="1" data-hk="${esc(haveKey(l))}">Put back</button></div></li>`).join('')}</ul>
+    <form class="eqadd vadd" data-cats="${esc(m.cats.join('|'))}"><input name="n" placeholder="Add item, e.g. Ice" aria-label="Item name" required><input name="q" type="number" min="0" step="any" inputmode="decimal" placeholder="Qty" aria-label="How much" required>
+    <select name="u" aria-label="Unit">${UNITS.map(u => `<option>${u}</option>`).join('')}</select>${m.cats.length > 1 ? `<select name="c" aria-label="Category">${m.cats.map(c => `<option>${esc(c)}</option>`).join('')}</select>` : ''}<button class="btn-outline sm">+ Add</button></form>`;
   $('#dispatch').innerHTML = dispatchList(o, S.dishes, S.vendorList, S.biz, S.staff).map(m => {
     const q = o.quotes?.[m.key], bad = q ? q.items.filter(i => i.st !== 'matched').length : 0, open = m.key !== STAFF_LEAD && openV.has(m.key);
     return `<div class="vrow"><div><b>${esc(m.key)}</b>
@@ -1319,11 +1334,29 @@ function initUI() {
   });
   const rate = (el, f) => { const v = S.vendorList.find(x => x.id === el.closest('.rate')?.dataset.vid); if (!v) return;
     const r = ((v.ratings ||= {})[S.cur.id] ||= { s: 0, c: '' }); f(r); r.ev = S.cur.event || ''; r.d = S.cur.date || ''; save(); renderOps(); renderVendors(); };
+  $('#dispatch').addEventListener('submit', e => {
+    const f = e.target.closest('.vadd'); if (!f) return; e.preventDefault();
+    const cats = f.dataset.cats.split('|'), n = f.n.value.trim().slice(0, 60), q = +f.q.value;
+    if (!n || !(q > 0)) return alert('Type the item name and how much.');
+    (S.cur.mktAdd ||= []).push({ id: uid(), n, q, u: UNITS.includes(f.u.value) ? f.u.value : 'kg', cat: f.c ? f.c.value : cats[0] });
+    save(); renderOrder();
+  });
   $('#dispatch').addEventListener('change', e => { if (e.target.matches('[data-rnote]')) rate(e.target, r => { r.c = e.target.value.trim().slice(0, 200); }); });
   $('#dispatch').addEventListener('click', async e => {
     const st = e.target.closest('[data-star]'); if (st) return rate(st, r => { r.s = +st.dataset.star; });
     const h = e.target.closest('[data-hk]');
     if (h) { S.cur.have ||= {}; h.dataset.unhave === '1' ? delete S.cur.have[h.dataset.hk] : (S.cur.have[h.dataset.hk] = 1); save(); return renderOrder(); }
+    const qe = e.target.closest('[data-qe]'), qr = e.target.closest('[data-qr]'), xr = e.target.closest('[data-xrm]');
+    if (qe) {
+      const b = qe.dataset.b, [u, mul] = { g: ['kg', 1000], ml: ['L', 1000] }[b] || [b, 1];
+      const txt = prompt(`How much to order, in ${u}? (0 = I have it all)`, +(+qe.dataset.q / mul).toFixed(2)); if (txt == null) return;
+      const v = +String(txt).replace(',', '.'); if (!(v >= 0) || String(txt).trim() === '') return alert('Type a number, e.g. 12');
+      const adj = (S.cur.mktAdj ||= {});
+      if (v === 0) { (S.cur.have ||= {})[qe.dataset.qe] = 1; delete adj[qe.dataset.qe]; } else adj[qe.dataset.qe] = v * mul;
+      save(); return renderOrder();
+    }
+    if (qr) { delete S.cur.mktAdj?.[qr.dataset.qr]; save(); return renderOrder(); }
+    if (xr) { S.cur.mktAdd = (S.cur.mktAdd || []).filter(x => x.id !== xr.dataset.xrm); save(); return renderOrder(); }
     const b = e.target.closest('button[data-key]'); if (!b) return;
     if (b.dataset.act === 'view') { openV.has(b.dataset.key) ? openV.delete(b.dataset.key) : openV.add(b.dataset.key); return renderOps(); }
     const m = dispatchList(S.cur, S.dishes, S.vendorList, S.biz, S.staff).find(x => x.key === b.dataset.key); if (!m) return;
