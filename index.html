@@ -116,6 +116,9 @@
           <label><span data-i18n>Client name</span><input data-p="client" placeholder="Mr. Fernandes"></label>
           <label><span data-i18n>Client phone</span><input data-p="clientPhone" type="tel" inputmode="tel" placeholder="98xxxxxxxx"></label>
           <label class="full"><span data-i18n>Rate per plate ₹</span><input data-p="rate" type="number" min="0" step="any" inputmode="decimal" placeholder="See Costing → Charge per plate"></label>
+          <label class="full"><span data-i18n>Food ready by</span><input data-p="readyBy" type="time"></label>
+          <label><span data-i18n>Booking amount ₹</span><input data-p="booking" type="number" min="0" step="1" inputmode="numeric" placeholder="10000"></label>
+          <label><span data-i18n>Paid a month before %</span><input data-p="prePct" type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="90"></label>
           <label class="full"><span data-i18n>Plates served (after the event)</span><input data-p="served" type="number" min="0" step="1" inputmode="numeric" placeholder="If more than booked, the extra plates are billed"></label>
         </div>
         <div id="paySum" class="mt"></div>
@@ -127,6 +130,7 @@
         </div>
         <div id="payRows"></div>
         <button id="payRemind" type="button" class="btn-outline sm mt" data-i18n>Send payment reminder</button>
+        <button id="billPdf" type="button" class="btn-outline sm mt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"/></svg><span data-i18n>Client bill PDF</span></button>
       </div>
     </div>
 
@@ -260,6 +264,7 @@
       <div class="grid">
         <label>Business name (printed on the kitchen PDF)<input id="biz"></label>
         <label>Your WhatsApp number (vendor quotes come back here)<input id="myPhone" type="tel" inputmode="tel" placeholder="WhatsApp number"></label>
+        <label class="full">Address &amp; email (printed on the client bill)<input id="bizAddr" placeholder="Shop no., area, town, Goa · email"></label>
       </div>
     </div>
     <div class="card">

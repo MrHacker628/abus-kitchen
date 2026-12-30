@@ -172,12 +172,17 @@ assert.equal(it2.find(i => i.dishId === 'biryani').qty, 600);
 assert.equal(it2.find(i => i.dishId === 'm_veg_pulao').qty, 60, 'veg main is 10%');
 const big = compute({ items: it2 }, all).total.find(l => l.name === 'Basmati Rice');
 assert.equal(fmt(big.q, big.b), '64.8 kg'); // biryani 5 kg/50 x 600 = 60 + veg pulao 8 kg/100 x 60 = 4.8
-// Client payments: 70 / 20 / 10
-const bill = payPlan({ guests: 600, rate: 400, payments: [{ amt: 168000 }] });
+// Client payments: Rs 10,000 booking, up to 90% a month before, the rest after the event
+const bill = payPlan({ guests: 600, rate: 400, date: '2026-05-07', payments: [{ amt: 168000 }] });
 assert.deepEqual([bill.total, bill.paid, bill.balance], [240000, 168000, 72000]);
-assert.deepEqual(bill.sched.map(s => [s.due, s.done]), [[168000, true], [48000, false], [24000, false]]);
-assert.equal(payPlan({ guests: 500, rate: 450, payments: [{ amt: 189000 }] }).next.left, 13500, 'only what is still owed for that step');
-assert.equal(bill.next.label, 'Day before / event day');
+assert.deepEqual(bill.sched.map(s => [s.due, s.done]), [[10000, true], [206000, false], [24000, false]]);
+assert.deepEqual(bill.sched.map(s => s.by), ['', '2026-04-07', '2026-05-07']);
+assert.equal(bill.next.left, 48000, 'only what is still owed for that step');
+assert.equal(payPlan({ guests: 500, rate: 450, payments: [{ amt: 189000 }] }).next.left, 13500);
+assert.equal(bill.next.label, 'A month before the event');
+const own = payPlan({ guests: 100, rate: 500, booking: '5000', prePct: '85' });
+assert.deepEqual(own.sched.map(s => s.due), [5000, 37500, 7500], 'booking and % can be changed per order');
+assert.deepEqual(payPlan({ guests: 10, rate: 500 }).sched.map(s => s.due), [5000], 'bill under the booking amount: one step');
 assert.equal(payPlan({ guests: 600 }).total, 0);
 
 // Owner report: staff from role rates, tempo trips, utensil loss, profit against the client bill

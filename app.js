@@ -346,19 +346,23 @@ function packageItems(pkg, guests, dishes) {
     return it;
   }).filter(it => it.dishId);
 }
-// Client bill: agreed rate x guests, paid in 70% / 20% / 10% (booking, day before, after the event).
-const PAY_STEPS = [['Advance at booking', 0.7], ['Day before / event day', 0.2], ['After the event', 0.1]];
+// Client bill: agreed rate x guests. Booking amount holds the date (default Rs 10,000), the client pays up to
+// prePct % (default 90) a month before the event, and the rest after the event.
+const PAY_STEPS = ['Booking amount', 'A month before the event', 'After the event'];
+const monthBefore = d => { if (!d) return ''; const t = new Date(d + 'T00:00:00'); t.setMonth(t.getMonth() - 1); return t.toLocaleDateString('en-CA'); };
 function payPlan(order) {
   // Booked guests are the minimum; if more plates were served, those are billed too.
   const plates = Math.max(0, Math.round(+order.guests || 0), Math.round(+order.served || 0));
   const total = Math.max(0, +order.rate || 0) * plates;
   const paid = (order.payments || []).reduce((s, p) => s + Math.max(0, +p.amt || 0), 0);
-  let upto = 0;
-  const sched = PAY_STEPS.map(([label, f]) => {
-    upto += f; const due = Math.round(total * f), left = Math.min(due, Math.max(0, Math.round(total * upto) - paid));
-    return { label, due, left, done: total > 0 && !left };
-  });
-  return { total, plates, paid, balance: Math.max(0, total - paid), sched, next: sched.find(s => !s.done) || null };
+  const book = Math.min(total, Math.max(0, Math.round(order.booking === '' || order.booking == null ? 10000 : +order.booking || 0)));
+  const pre = Math.min(100, Math.max(0, order.prePct === '' || order.prePct == null ? 90 : +order.prePct || 0)) / 100;
+  const upto = [book, Math.max(book, Math.round(total * pre)), total], by = ['', monthBefore(order.date), order.date || ''];
+  const sched = PAY_STEPS.map((label, i) => {
+    const due = upto[i] - (upto[i - 1] || 0), left = Math.min(due, Math.max(0, upto[i] - paid));
+    return { label, by: by[i], due, left, done: total > 0 && !left };
+  }).filter(s => s.due > 0);
+  return { total, plates, paid, balance: Math.max(0, total - paid), sched, next: sched.find(s => !s.done) || null, book, pre: Math.round(pre * 100) };
 }
 // Everything money for one event: ingredients, staff by role, tempo trips, other costs, utensil losses, bill and profit.
 // pay = saved ₹ per person for each crew role, plus ₹ per tempo trip. Hand-entered staff wages win over the role rates.
@@ -390,7 +394,7 @@ function syncMerge(L, C) {
   const cloudWins = (+C.at || 0) > (+L.editAt || 0), gone = new Set([...(L.gone || []), ...(C.gone || [])]);
   const [lose, win] = cloudWins ? [L, C] : [C, L];
   const list = k => { const m = new Map(); [lose[k], win[k]].forEach(a => (Array.isArray(a) ? a : []).forEach(x => x && x.id && m.set(x.id, x))); return [...m.values()].filter(x => !gone.has(x.id)); };
-  return { biz: win.biz || lose.biz, myPhone: win.myPhone || lose.myPhone, prices: { ...lose.prices, ...win.prices }, pay: { ...lose.pay, ...win.pay },
+  return { biz: win.biz || lose.biz, myPhone: win.myPhone || lose.myPhone, bizAddr: win.bizAddr || lose.bizAddr || '', prices: { ...lose.prices, ...win.prices }, pay: { ...lose.pay, ...win.pay },
     dishes: list('dishes'), orders: list('orders'), staff: list('staff'), vendorList: list('vendorList'), gone: [...gone], libV: Math.max(+L.libV || 0, +C.libV || 0) };
 }
 
@@ -423,7 +427,7 @@ const storageAdapter = {
 const vendorsFromOld = obj => Object.entries(obj || {}).filter(([, ph]) => typeof ph === 'string' && ph.trim())
   .map(([k, ph]) => ({ id: uid(), cat: k === 'Staff' ? STAFF_LEAD : catOf(k), name: '', phone: ph.trim(), active: true, isBackup: false }));
 function migrate() {
-  S.prices ||= {}; S.pay ||= {}; S.staff ||= []; S.myPhone ||= '';
+  S.prices ||= {}; S.pay ||= {}; S.staff ||= []; S.myPhone ||= ''; S.bizAddr ||= '';
   S.dishes.forEach(d => { d.ings.forEach(i => { i.cat = catOf(i.cat); i.itemCode ||= ''; }); d.equipmentBom ||= []; });
   if (!Array.isArray(S.vendorList)) S.vendorList = vendorsFromOld(S.vendors);
   delete S.vendors;
@@ -646,10 +650,10 @@ function renderPay() {
   const o = S.cur, p = payPlan(o);
   document.querySelectorAll('#payInputs [data-p]').forEach(el => { if (el !== document.activeElement) el.value = o[el.dataset.p] ?? ''; });
   $('#payPill').textContent = p.total ? (p.balance ? `Due ${rupees(p.balance)}` : 'Fully paid') : 'No rate yet';
-  $('#paySum').innerHTML = !p.total ? '<p class="muted small">Enter guests and the rate you agreed per plate to see the bill and the 70 / 20 / 10 payment plan.</p>'
+  $('#paySum').innerHTML = !p.total ? '<p class="muted small">Enter guests and the rate you agreed per plate to see the bill and the payment plan (booking, a month before, after the event).</p>'
     : `<div class="cost-sum"><div><small>Bill</small><b>${rupees(p.total)}</b><span>${p.plates} plates × ${rupees(+o.rate)}</span></div>
       <div><small>Received</small><b>${rupees(p.paid)}</b></div><div><small>Balance</small><b>${rupees(p.balance)}</b></div></div>
-      <ul class="paysched">${p.sched.map(s => `<li class="${s.done ? 'ok' : ''}">${s.done ? '✓' : '○'} ${esc(s.label)}: <b>${rupees(s.due)}</b>${!s.done && s.left < s.due ? ` (${rupees(s.left)} left)` : ""}</li>`).join('')}</ul>`;
+      <ul class="paysched">${p.sched.map(s => `<li class="${s.done ? 'ok' : ''}">${s.done ? '✓' : '○'} ${esc(s.label)}${s.by ? ` <small>(${s.label.startsWith('After') ? 'after' : 'by'} ${esc(fmtDate(s.by))})</small>` : ''}: <b>${rupees(s.due)}</b>${!s.done && s.left < s.due ? ` (${rupees(s.left)} left)` : ""}</li>`).join('')}</ul>`;
   $('#payRows').innerHTML = (o.payments || []).map((x, i) => `<div class="logrow"><span><b>${rupees(+x.amt || 0)}</b> ${esc(x.mode || '')} <small>${esc(fmtDate(x.date))}</small></span>
     <button type="button" class="btn-ghost sm" data-i="${i}" aria-label="Remove payment">✕</button></div>`).join('');
 }
@@ -727,7 +731,7 @@ function renderStaffDir() {
 }
 function renderAll() {
   renderOrder(); renderDishes(); renderOrders(); renderVendors(); renderStaffDir();
-  $('#biz').value = S.biz; $('#myPhone').value = S.myPhone || '';
+  $('#biz').value = S.biz; $('#myPhone').value = S.myPhone || ''; $('#bizAddr').value = S.bizAddr || '';
   $('#helpVideo').innerHTML = HELP_VIDEO
     ? `<div class="video"><iframe src="${esc(HELP_VIDEO)}" title="Walkthrough video" allow="encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>`
     : `<p class="muted">${esc(t('Video coming soon.'))}</p>`;
@@ -878,6 +882,76 @@ function buildOwnerPdf() {
     foot: foot('Received', '', rs(R.pp.paid)), columnStyles: { 2: B_ } });
   return pdfFinish(doc);
 }
+// Client bill: letterhead, amounts, payments received, the payment plan, the confirmed menu and the terms. No costs.
+function buildBillPdf() {
+  if (!window.jspdf) { alert('PDF library not loaded yet. Open the app once while online, then it works offline.'); return null; }
+  const o = S.cur, p = payPlan(o), { parts } = compute(o, S.dishes);
+  if (!p.total) { alert('Enter guests and the rate per plate first.'); return null; }
+  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), W = 210, biz = S.biz || "Abu's Kitchen";
+  const GOLD = [184, 145, 42], INK = [28, 26, 24], SAND = [120, 112, 100], CREAM = [250, 245, 230], GREEN = [22, 128, 61], RED = [176, 42, 42];
+  const rule = (y, w = 0.6) => { doc.setDrawColor(...GOLD); doc.setLineWidth(w); doc.line(14, y, W - 14, y); };
+  const table = { theme: 'grid', margin: { left: 14, right: 14, top: 20, bottom: 18 },
+    styles: { font: 'helvetica', fontSize: 10, textColor: INK, cellPadding: 2.4, lineColor: [225, 214, 186], lineWidth: 0.2 },
+    headStyles: { fillColor: CREAM, textColor: INK, fontStyle: 'bold' }, footStyles: { fillColor: CREAM, textColor: INK, fontStyle: 'bold' } };
+  const head = (label, y) => { if (y > 262) { doc.addPage(); y = 20; } doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...GOLD); doc.setCharSpace(1.2);
+    doc.text(label.toUpperCase(), 14, y); doc.setCharSpace(0); return y + 3; };
+  const after = () => doc.lastAutoTable.finalY + 9, R_ = { halign: 'right' };
+
+  doc.setFont('times', 'bold'); doc.setFontSize(26); doc.setTextColor(...INK); doc.text(biz, W / 2, 22, { align: 'center' });
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...SAND);
+  const sub = [S.bizAddr, waPhone(S.myPhone) && 'Contact: +' + waPhone(S.myPhone)].filter(Boolean);
+  sub.forEach((t, i) => doc.text(doc.splitTextToSize(t, W - 40)[0], W / 2, 28.5 + i * 4.5, { align: 'center' }));
+  let y = 30 + sub.length * 4.5; rule(y, 1.2); rule(y + 1.5, 0.2);
+  y += 10; doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...GOLD); doc.setCharSpace(2);
+  doc.text(p.balance ? 'BILL & PAYMENT RECEIPT' : 'PAYMENT RECEIPT  ·  PAID', 14, y); doc.setCharSpace(0);
+  doc.setTextColor(...INK); doc.text(`Date: ${fmtDate(new Date().toLocaleDateString('en-CA'))}`, W - 14, y, { align: 'right' });
+  y += 7; doc.setFont('helvetica', 'normal'); doc.text('To,', 14, y);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(o.client || 'Client', 14, y + 5.5);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+  [o.clientPhone && 'Phone: ' + o.clientPhone, o.date && 'Event date: ' + fmtDate(o.date)].filter(Boolean).forEach((t, i) => doc.text(t, 14, y + 11 + i * 5));
+  y += 24;
+
+  y = head('Event', y);
+  doc.autoTable({ ...table, startY: y, body: [['Event', o.event || '-'], ['Venue', o.venue || '-'], ...(o.readyBy ? [['Food ready by', o.readyBy]] : []), ['Guests booked', String(Math.round(+o.guests || 0))],
+    ...(+o.served > +o.guests ? [['Plates served', String(Math.round(+o.served))]] : [])], columnStyles: { 0: { cellWidth: 45, textColor: SAND } } });
+  y = head('Amount', after());
+  doc.autoTable({ ...table, startY: y, head: [['Description', 'Amount']],
+    body: [[`${p.plates} plates x ${rs(+o.rate)} per plate`, rs(p.total)],
+      ...(o.payments || []).map(x => [{ content: `Received ${fmtDate(x.date)}${x.mode ? ` (${x.mode})` : ''}`, styles: { textColor: GREEN } }, { content: '- ' + rs(+x.amt || 0), styles: { textColor: GREEN } }])],
+    foot: [['Balance due', { content: rs(p.balance), styles: { textColor: p.balance ? RED : GREEN } }]], columnStyles: { 1: { ...R_, cellWidth: 45 } } });
+  y = head('Payment plan', after());
+  doc.autoTable({ ...table, startY: y, head: [['Step', 'When', 'Amount', 'Status']],
+    body: p.sched.map(x => [x.label, x.by ? `${x.label.startsWith('After') ? 'After' : 'By'} ${fmtDate(x.by)}` : 'To book the date', rs(x.due),
+      { content: x.done ? 'Paid' : x.left < x.due ? `${rs(x.left)} due` : 'Due', styles: { textColor: x.done ? GREEN : RED } }]),
+    columnStyles: { 2: R_, 3: { cellWidth: 32 } } });
+  if (parts.length) {
+    y = head('Confirmed menu', after());
+    doc.autoTable({ ...table, startY: y, head: [['No.', 'Dish', 'Type']], body: parts.map((x, i) => [i + 1, x.dish.name, x.dish.cat || '']),
+      columnStyles: { 0: { cellWidth: 14 }, 2: { textColor: SAND, cellWidth: 40 } } });
+  }
+  y = head('Payment terms', after());
+  const terms = [`A booking amount of ${rs(p.book)} confirms your date.`,
+    `${p.pre}% of the bill is to be paid a month before the event${o.date ? ` (by ${fmtDate(monthBefore(o.date))})` : ''}.`,
+    'The remaining balance is paid after the event.',
+    'Cash, GPay, PhonePe and bank transfer are accepted.',
+    'Prices are for the number of guests booked. If more plates are served, they are charged at the same rate per plate; fewer guests do not reduce the bill.',
+    'Please confirm the final guest count 3 days before the event.'];
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(...INK);
+  terms.forEach((t, i) => { const ls = doc.splitTextToSize(`${i + 1}.  ${t}`, W - 30); if (y + ls.length * 4.6 > 278) { doc.addPage(); y = 20; } doc.text(ls, 16, y + 2); y += ls.length * 4.6 + 1.2; });
+  if (y > 255) { doc.addPage(); y = 14; }
+  doc.setFont('times', 'italic'); doc.setFontSize(11); doc.text(`Thank you for choosing ${biz}. It is our pleasure to serve you.`, 14, y + 8);
+  doc.setFont('times', 'normal'); doc.text('Yours faithfully,', 14, y + 17); doc.setFont('times', 'bold'); doc.text(biz, 14, y + 23);
+  return pdfFinish(doc);
+}
+async function shareBill() {
+  const doc = buildBillPdf(); if (!doc) return;
+  const name = `bill-${(S.cur.client || S.cur.event || 'client').replace(/[^\w]+/g, '-').toLowerCase()}-${S.cur.date || ''}.pdf`;
+  const file = new File([doc.output('blob')], name, { type: 'application/pdf' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { return await navigator.share({ files: [file], title: name }); } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  doc.save(name);
+}
 function buildPdf() {
   const { parts, total } = compute(S.cur, S.dishes);
   if (!parts.length) { alert('Add at least one dish with a quantity first.'); return null; }
@@ -927,7 +1001,7 @@ async function sendWhatsApp() {
 
 /* ---- backup ---- */
 function exportBackup() {
-  const blob = new Blob([JSON.stringify({ app: 'caterprep-goa', version: 2, biz: S.biz, myPhone: S.myPhone, vendorList: S.vendorList, staff: S.staff, prices: S.prices, pay: S.pay, dishes: S.dishes, orders: S.orders }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ app: 'caterprep-goa', version: 2, biz: S.biz, myPhone: S.myPhone, bizAddr: S.bizAddr, vendorList: S.vendorList, staff: S.staff, prices: S.prices, pay: S.pay, dishes: S.dishes, orders: S.orders }, null, 2)], { type: 'application/json' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `abus-kitchen-backup-${new Date().toISOString().slice(0, 10)}.json` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -953,6 +1027,7 @@ async function importBackup(file) {
   if (Array.isArray(data.staff)) merge(S.staff, data.staff.filter(x => x && str(x.id))
     .map(x => ({ id: x.id, name: String(x.name || ''), phone: String(x.phone || ''), role: ROLES.includes(x.role) ? x.role : ROLES[0] })));
   if (str(data.myPhone) && !S.myPhone) S.myPhone = data.myPhone;
+  if (str(data.bizAddr) && !S.bizAddr) S.bizAddr = data.bizAddr.slice(0, 200);
   migrate();
   if (data.prices && typeof data.prices === 'object') for (const [k, v] of Object.entries(data.prices)) if (+v > 0) S.prices[k] = +v;
   if (data.pay && typeof data.pay === 'object') for (const [k, v] of Object.entries(data.pay)) if (+v > 0) S.pay[k] = +v;
@@ -1301,6 +1376,7 @@ function initUI() {
   });
   $('#addStaff').onclick = () => { S.staff.push({ id: uid(), name: '', phone: '', role: ROLES[0] }); save(); renderStaffDir(); renderOps(); $('#staffDir .sedit:last-child input').focus(); };
   $('#myPhone').addEventListener('input', e => { S.myPhone = e.target.value.trim(); save(); });
+  $('#bizAddr').addEventListener('input', e => { S.bizAddr = e.target.value; save(); });
   // Crew changes (logged with a reason) and duty assignments
   $('#adjAdd').onclick = () => {
     const delta = Math.round(+$('#adjDelta').value || 0); if (!delta) return alert('Enter how many to add (e.g. 5) or remove (e.g. -2).');
@@ -1379,6 +1455,7 @@ function initUI() {
     $('#payAmt').value = ''; save(); renderPay();
   };
   $('#payRows').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b && confirm('Remove this payment?')) { S.cur.payments.splice(+b.dataset.i, 1); save(); renderPay(); } });
+  $('#billPdf').onclick = shareBill;
   $('#payRemind').onclick = () => {
     const o = S.cur, p = payPlan(o);
     if (!p.total) return alert('Enter guests and the rate per plate first.');
