@@ -81,7 +81,7 @@ const SAMPLE = [
     ing('Khoya (Mawa)', 'Dairy', 2, 'kg'),
     ing('Maida', 'Grocery', 300, 'g'),
     ing('Sugar', 'Grocery', 4, 'kg', 'Syrup'),
-    ing('Ghee', 'Dairy', 2, 'L', 'For frying'),
+    ing('Ghee', 'Dairy', 1.8, 'kg', 'For frying'),
     ing('Cardamom Powder', 'Spices', 20, 'g'),
   ], equipmentBom: [eq('Dessert bowls', 'disposable', 110, 20), eq('Serving spoon', 'utensil', 0.4, 1)] },
 ];
@@ -131,7 +131,7 @@ function equipmentList(parts, order = {}) {
   for (const p of parts) for (const e of p.dish.equipmentBom || []) add(e, Math.ceil((+e.qtyPerBase || 0) * p.qty / p.dish.baseQty - 1e-9));
   // Per event, not per dish: the menu display table, and a cap + gloves for every waiter.
   if (parts.length) add(eq('Golden table (menu)', 'utensil', 0, 0, 'Menu display'), 1);
-  const plan = parts.length && staffPlan(order.guests, parts.length), waiters = plan ? crewCounts(plan, order.adjust).find(r => r[0] === 'Waiters')[1] : 0;
+  const plan = parts.length && staffPlan(order.guests, parts, order.pkgWaiters), waiters = plan ? crewCounts(plan, order.adjust).find(r => r[0] === 'Waiters')[1] : 0;
   if (waiters) { add(eq('Waiter caps', 'ppe', 0, 2), waiters); add(eq('Waiter gloves (pairs)', 'ppe', 0, 2), waiters); }
   for (const a of order.eqAdd || []) {
     const name = String(a.itemName || '').trim(), k = name.toLowerCase();
@@ -164,16 +164,21 @@ function totalsLine(parts) {
 
 // Staff & logistics from the guest count (banquet ratios: 1 waiter per 32 guests, etc.).
 // shortcut: ratios are fixed here, move them to Settings if different events need different ratios.
-function staffPlan(guests, dishCount) {
+// parts = the menu (compute().parts): roti makers only with breads, a drinks counter only with drinks.
+// minWaiters = what the package promises the client (e.g. Premium 1: 35), the ratio is used when it is higher.
+function staffPlan(guests, parts = [], minWaiters = 0) {
   const g = Math.max(0, Math.round(+guests || 0)); if (!g) return null;
-  const up = (per, min) => Math.max(min, Math.ceil(g / per));
+  const up = (per, min) => Math.max(min, Math.ceil(g / per)), has = c => parts.some(p => p.dish.cat === c);
+  const sup = supplies(g, parts.some(p => p.dish.ings.some(i => /packaged water/i.test(i.name))));
   return {
-    staff: [['Head cook', 1], ['Waiters', up(32, 6)], ['Frymen', up(250, 1)], ['Kitchen helpers', up(150, 2)], ['Washing (akkas)', up(200, 2)]],
-    logistics: [['Tempo trips', up(350, 1)], ['Chafing dishes', dishCount + 2]],
-    supplies: supplies(g).map(([n, q, b]) => [n, b === 'pcs' ? q : fmt(q, b)]),
+    staff: [['Head cook', 1], ['Cooks', up(200, 1)], ['Roti makers', has('Breads') ? up(250, 1) : 0], ['Waiters', Math.max(up(32, 6), Math.round(+minWaiters || 0))],
+      ['Drinks counter', has('Drinks') ? up(300, 1) : 0], ['Frymen', up(250, 1)], ['Kitchen helpers', up(100, 2)], ['Washing (akkas)', up(200, 2)]],
+    logistics: [['Tempo trips', up(350, 1)], ['Chafing dishes', parts.length + 2]],
+    sup, supplies: sup.map(([n, q, b]) => [n, b === 'pcs' ? q : fmt(q, b)]),
   };
 }
-const supplies = g => [['Plate & cup sets', Math.ceil(g * 1.15), 'pcs'], ['Drinking water', Math.ceil(g * 1.5) * 1000, 'ml']];
+// Bottled water on the menu: no separate drinking water, or it would be bought twice.
+const supplies = (g, bottled = false) => [['Plate & cup sets', Math.ceil(g * 1.15), 'pcs'], ...(bottled ? [] : [['Drinking water', Math.ceil(g * 1.5) * 1000, 'ml']])];
 // Crew after manual changes (e.g. +5 waiters for a VIP section); each change is logged with its reason.
 function crewCounts(plan, adjust = []) {
   return plan.staff.map(([role, n]) => {
@@ -210,7 +215,7 @@ function fmtDate(d) {
 // One WhatsApp message per vendor (categories sharing a number are merged) + a duty roster for the staff lead.
 function dispatchList(order, dishes, vendors = [], biz = "Abu's Kitchen", staff = []) {
   const { parts, equip, total: all } = compute(order, dishes), total = all.filter(l => !order.have?.[haveKey(l)]); // ticked "have it" = not ordered
-  const g = Math.round(+order.guests || 0), plan = staffPlan(g, parts.length), forG = g ? ` (${g} guests)` : '';
+  const g = Math.round(+order.guests || 0), plan = staffPlan(g, parts, order.pkgWaiters), forG = g ? ` (${g} guests)` : '';
   const head = title => [`*${title} - ${String(biz || "Abu's Kitchen").toUpperCase()}*`, `📅 *Date:* ${fmtDate(order.date)}`];
   const disp = equip.filter(e => e.category === 'disposable');
   const cats = ICATS.filter(c => total.some(l => l.cat === c) || (c === DISP && (plan || disp.length)));
@@ -229,7 +234,7 @@ function dispatchList(order, dishes, vendors = [], biz = "Abu's Kitchen", staff 
       const its = total.filter(l => l.cat === c).map(l => ({ n: l.name, code: l.itemCode || '', q: l.q, b: l.b }));
       if (c === DISP) {
         disp.forEach(e => its.push({ n: e.itemName, code: '', q: e.total, b: 'pcs' }));
-        if (plan) supplies(g).forEach(([n, q, b]) => its.push({ n, code: '', q, b }));
+        if (plan) plan.sup.forEach(([n, q, b]) => its.push({ n, code: '', q, b }));
       }
       items.push(...its);
       lines.push('', `*${c.toUpperCase()}${forG}:*`, ...its.map(i => `• ${i.n}${i.code ? ` [${i.code}]` : ''}: ${fmt(i.q, i.b)}`));
@@ -242,7 +247,7 @@ function dispatchList(order, dishes, vendors = [], biz = "Abu's Kitchen", staff 
     const lines = [...head('DUTY ROSTER'), `📍 *Venue:* ${order.venue || '-'}`];
     if (order.reportAt) lines.push(`⏰ *Reporting:* ${order.reportAt} sharp`);
     if (order.dress) lines.push(`👔 *Dress code:* ${order.dress}`);
-    lines.push('', `*CREW${forG}:*`, ...crew.map(([k, n]) => `• ${k}: ${n}`));
+    lines.push('', `*CREW${forG}:*`, ...crew.filter(c => c[1] > 0).map(([k, n]) => `• ${k}: ${n}`));
     const team = (order.team?.members || []).map(m => ({ ...m, who: staff.find(x => x.id === m.staffId) })).filter(m => m.who);
     if (team.length) lines.push('', '*TEAM:*', ...team.map(m => `• ${m.role}: ${m.who.name}${m.who.phone ? ` (${m.who.phone})` : ''}`));
     const duty = (order.duty || []).map(d => ({ ...d, who: staff.find(x => x.id === d.staffId) })).filter(d => d.who);
@@ -283,7 +288,7 @@ function teamReply(req, by, people) {
   return { t: 'tr', id: req.id, by: String(by || '').slice(0, 60), people: people.filter(p => String(p.name || '').trim())
     .map(p => [String(p.name).trim().slice(0, 60), String(p.phone || '').trim().slice(0, 20), String(p.role || '').slice(0, 40)]) };
 }
-const CREW_TO_ROLE = { 'Head cook': 'Cook', Waiters: 'Waiter', Frymen: 'Cook', 'Kitchen helpers': 'Helper', 'Washing (akkas)': 'Washer' };
+const CREW_TO_ROLE = { 'Head cook': 'Cook', Cooks: 'Cook', 'Roti makers': 'Cook', 'Drinks counter': 'Waiter', Waiters: 'Waiter', Frymen: 'Cook', 'Kitchen helpers': 'Helper', 'Washing (akkas)': 'Washer' };
 // Saves the team on the event. New people join the staff directory; known ones are matched by phone (or by name when there is no phone).
 function applyTeam(order, staff, rep, at = '', newId = () => Math.random().toString(36).slice(2)) {
   let added = 0;
@@ -360,7 +365,7 @@ function payPlan(order) {
 const TRIP = 'Tempo trips';
 function moneyReport(order, dishes, prices = {}, pay = {}, vendors = []) {
   const { parts, total, equip } = compute(order, dishes), qs = quoteState(order);
-  const plan = staffPlan(order.guests, parts.length);
+  const plan = staffPlan(order.guests, parts, order.pkgWaiters);
   const staffRows = (plan ? crewCounts(plan, order.adjust) : []).filter(([, n]) => n > 0)
     .map(([role, n]) => { const rate = Math.max(0, +pay[role] || 0); return { role, n, rate, amt: n * rate }; });
   const staffAuto = staffRows.reduce((s, r) => s + r.amt, 0);
@@ -369,12 +374,12 @@ function moneyReport(order, dishes, prices = {}, pay = {}, vendors = []) {
   const rc = reconcile(equip, order.recon), other = Math.max(0, +order.otherCost || 0);
   const plates = +order.guests || Math.max(0, ...parts.filter(p => p.dish.unit === 'plates').map(p => p.qty));
   const g = Math.round(+order.guests || 0), disp = equip.filter(e => e.category === 'disposable').map(e => ({ name: e.itemName, cat: DISP, q: e.total, b: 'pcs' }));
-  const buy = consolidate([...total, ...disp, ...(plan ? supplies(g).map(([name, q, b]) => ({ name, cat: DISP, q, b })) : [])]);
+  const buy = consolidate([...total, ...disp, ...(plan ? plan.sup.map(([name, q, b]) => ({ name, cat: DISP, q, b })) : [])]);
   const c = costing(buy, prices, { staff: handStaff ?? staffAuto, other: other + transport + rc.loss, profit: order.profit ?? 30, plates, quoted: qs.rates, foodOverride: order.foodOverride });
   const pp = payPlan(order), bill = pp.total || c.quote, profit = bill - c.cost;
   const vendorPay = dispatchList(order, dishes, vendors).filter(m => m.key !== STAFF_LEAD)
     .map(m => ({ ...m, by: order.quotes?.[m.key]?.by || '', phone: m.phone || waPhone(order.quotes?.[m.key]?.ph), amount: c.lines.filter(l => m.cats.includes(l.cat)).reduce((s, l) => s + l.amount, 0) }));
-  const plateSets = plan ? supplies(g)[0][1] : 0;
+  const plateSets = plan ? plan.sup[0][1] : 0;
   return { parts, c, plates, vendorPay, plateSets, staffRows, staffAuto, staff: handStaff ?? staffAuto, staffByHand: handStaff != null, trips, tripRate, transport, other, rc, equip, pp,
     bill, billFromRate: pp.total > 0, profit, margin: bill ? profit / bill * 100 : 0 };
 }
@@ -404,7 +409,7 @@ const blankOrder = () => ({ id: uid(), event: '', date: new Date().toISOString()
   adjust: [], duty: [], recon: {}, quotes: {} });
 // Order text fields bound to inputs (older saved orders simply lack the newer ones).
 const FIELDS = [['#oEvent', 'event'], ['#oDate', 'date'], ['#oVenue', 'venue'], ['#oTime', 'time'], ['#oDeliverBy', 'deliverBy'], ['#oDeliverTo', 'deliverTo'], ['#oReport', 'reportAt'], ['#oDress', 'dress']];
-const CREW_ROLES = staffPlan(1, 0).staff.map(r => r[0]);
+const CREW_ROLES = staffPlan(1).staff.map(r => r[0]);
 const HELP_VIDEO = ''; // paste a YouTube embed link (https://www.youtube.com/embed/...) to show the walkthrough video
 
 // All saving goes through here.
@@ -426,6 +431,7 @@ function migrate() {
   if ((S.libV || 0) < LIB.version) {
     const have = new Set([...S.dishes.flatMap(d => [d.id, d.name.trim().toLowerCase()]), ...(S.gone || [])]);
     LIB.dishes.forEach(d => { if (!have.has(d.id) && !have.has(d.name.toLowerCase())) S.dishes.push(structuredClone(d)); });
+    LIB.fixes.forEach(([id, name, q0, u0, q, u]) => S.dishes.find(d => d.id === id)?.ings.forEach(i => { if (i.name === name && +i.qty === q0 && i.unit === u0) Object.assign(i, { qty: q, unit: u }); }));
     S.libV = LIB.version;
   }
 }
@@ -499,12 +505,12 @@ const catCls = c => `b${Math.max(0, CATS.indexOf(c)) % 5}`;
 const dot = c => `<span class="dot ${catCls(c)}" aria-hidden="true"></span>`;
 const badge = c => `<span class="badge ${catCls(c)}"><span class="dot" aria-hidden="true"></span>${esc(c)}</span>`;
 function renderOps() {
-  const o = S.cur, n = compute(o, S.dishes).parts.length, plan = staffPlan(o.guests, n);
+  const o = S.cur, plan = staffPlan(o.guests, compute(o, S.dishes).parts, o.pkgWaiters);
   const crew = plan ? crewCounts(plan, o.adjust) : [];
   $('#staffPill').textContent = plan ? `${crew.reduce((s, [, c]) => s + c, 0)} staff · ${o.guests} guests` : 'Set guests';
   const grp = (title, rows) => `<div class="res-group"><p class="cat">${title}</p><ul class="lines">${rows.map(([k, v]) => `<li><div class="ln"><span>${esc(k)}</span><i></i><b>${esc(v)}</b></div></li>`).join('')}</ul></div>`;
   $('#staffBody').innerHTML = plan
-    ? `<div class="ops">${grp('Crew', crew.map(([k, c, d]) => [k, d ? `${c} (${d > 0 ? '+' : ''}${d})` : c]))}${grp('Logistics', plan.logistics)}${grp('Supplies', plan.supplies)}</div>`
+    ? `<div class="ops">${grp('Crew', crew.filter(([, c, d]) => c || d).map(([k, c, d]) => [k, d ? `${c} (${d > 0 ? '+' : ''}${d})` : c]))}${grp('Logistics', plan.logistics)}${grp('Supplies', plan.supplies)}</div>`
     : '<div class="empty"><b>How many guests?</b>Enter the guest count in Event Details to see waiters, cooks, helpers and supplies.</div>';
   setOpts($('#adjRole'), opts(CREW_ROLES, 'Waiters'));
   const adj = o.adjust || [];
@@ -1242,7 +1248,7 @@ function initUI() {
     if (b.dataset.act === 'copy') return copyText(m.text, b);
     if (b.dataset.act === 'team') {
       if (!waPhone(S.myPhone) && !confirm('Add your WhatsApp number in Settings so the team list comes straight back to you.\n\nSend the team link anyway?')) return;
-      const o = S.cur, crew = crewCounts(staffPlan(o.guests, compute(o, S.dishes).parts.length), o.adjust);
+      const o = S.cur, crew = crewCounts(staffPlan(o.guests, compute(o, S.dishes).parts, o.pkgWaiters), o.adjust);
       const link = await shortLink(`#team=${b64e(inboxAsk(o, teamRequest(o, crew, S.biz, S.myPhone)))}`);
       return openWa(m.phone, [`*TEAM REQUEST - ${String(S.biz || "Abu's Kitchen").toUpperCase()}*`, `${o.event || 'Event'} · ${fmtDate(o.date)} · ${o.venue || '-'}`,
         ...crew.filter(c => c[1] > 0).map(([k, n]) => `• ${k}: ${n}`), '', 'Please open this link, write the name and number of everyone coming, and tap Send:', link].join('\n'));
@@ -1361,8 +1367,9 @@ function initUI() {
     if (S.cur.items.length && !confirm(`Replace the ${S.cur.items.length} dishes on this menu with the ${pkg.name} package?`)) return;
     if (!+S.cur.guests) { S.cur.guests = 600; S.cur.lastGuests = 600; }
     S.cur.items = packageItems(pkg, S.cur.guests, S.dishes);
+    S.cur.pkgWaiters = +(pkg.note.match(/(\d+) waiters/) || [])[1] || 0; // the waiters this package promises
     save(); renderOrder(); renderResults();
-    toast(`✓ ${pkg.name} loaded for ${S.cur.guests} guests (${pkg.note}). Veg mains are set to 10% of guests: change any quantity you need.${S.cur.items.some(it => it.alts) ? ' Pick the client\'s choice (e.g. dessert) on the dish card.' : ''}`);
+    toast(`✓ ${pkg.name} loaded for ${S.cur.guests} guests (${pkg.note}${S.cur.pkgWaiters ? ', set on the Staff plan' : ''}). Veg mains are set to 10% of guests: change any quantity you need.${S.cur.items.some(it => it.alts) ? ' Pick the client\'s choice (e.g. dessert) on the dish card.' : ''}`);
   };
   $('#payInputs').addEventListener('input', e => { const k = e.target.dataset.p; if (k) { S.cur[k] = e.target.value; save(); renderPay(); renderCost(false); } });
   $('#oGuests').addEventListener('input', () => renderPay());

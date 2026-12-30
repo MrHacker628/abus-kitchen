@@ -23,12 +23,19 @@ assert.equal(prepWeight([{ q: 1500, b: 'g' }, { q: 500, b: 'g' }, { q: 750, b: '
 assert.equal(prepWeight([]), '—');
 
 // Staff & logistics (600 guests, 4 dishes) match the blueprint's ratios
-const plan = staffPlan(600, 4);
-assert.deepEqual(Object.fromEntries(plan.staff), { 'Head cook': 1, Waiters: 19, Frymen: 3, 'Kitchen helpers': 4, 'Washing (akkas)': 3 });
+const four = [1, 2, 3, 4].map(() => ({ dish: { cat: 'Gravy', ings: [] } }));
+const plan = staffPlan(600, four);
+assert.deepEqual(Object.fromEntries(plan.staff), { 'Head cook': 1, Cooks: 3, 'Roti makers': 0, Waiters: 19, 'Drinks counter': 0, Frymen: 3, 'Kitchen helpers': 6, 'Washing (akkas)': 3 });
 assert.deepEqual(Object.fromEntries(plan.logistics), { 'Tempo trips': 2, 'Chafing dishes': 6 });
 assert.deepEqual(Object.fromEntries(plan.supplies), { 'Plate & cup sets': 690, 'Drinking water': '900 L' });
-assert.equal(staffPlan(40, 1).staff[1][1], 6, 'minimum 6 waiters');
-assert.equal(staffPlan(0, 3), null);
+assert.equal(Object.fromEntries(staffPlan(40).staff).Waiters, 6, 'minimum 6 waiters');
+assert.equal(staffPlan(0, four), null);
+{ // roti makers with breads, drinks counter with drinks, bottled water replaces drinking water, package waiters as a minimum
+  const p = staffPlan(600, [{ dish: { cat: 'Breads', ings: [] } }, { dish: { cat: 'Drinks', ings: [{ name: 'Packaged Water (500 ml)' }] } }], 35), st = Object.fromEntries(p.staff);
+  assert.deepEqual([st['Roti makers'], st['Drinks counter'], st.Waiters], [3, 2, 35]);
+  assert.deepEqual(Object.fromEntries(p.supplies), { 'Plate & cup sets': 690 });
+  assert.equal(Object.fromEntries(staffPlan(1600, [], 35).staff).Waiters, 50, 'ratio wins when higher');
+}
 
 assert.equal(waPhone('98765 43210'), '919876543210');
 assert.equal(waPhone('+91-98765-43210'), '919876543210');
@@ -96,7 +103,7 @@ assert.equal(rc.loss, 150);
 assert.ok(!rc.rows.some(r => r.category === 'disposable'), 'disposables are not returned');
 
 // Crew adjustments never go below zero
-assert.deepEqual(crewCounts(staffPlan(100, 1), [{ role: 'Frymen', delta: -5 }]).find(c => c[0] === 'Frymen'), ['Frymen', 0, -5]);
+assert.deepEqual(crewCounts(staffPlan(100), [{ role: 'Frymen', delta: -5 }]).find(c => c[0] === 'Frymen'), ['Frymen', 0, -5]);
 
 // Quote round trip: request link -> vendor reply link -> applied to the event estimate
 const req = quoteRequest(ev, by('Bhaji / Kachha Masala'), "Abu's Kitchen", '98765 00000');
@@ -130,7 +137,7 @@ assert.equal(costing(lst, {}, { foodOverride: '' }).missing, 4);
 
 // Team link round trip: request -> head waiter fills names -> applied to the event and the staff directory
 const { b64e } = require('./app.js');
-const treq = parseLink('#team=' + b64e(teamRequest(ev, crewCounts(staffPlan(600, 1), ev.adjust), "Abu's Kitchen", '98765 00000')));
+const treq = parseLink('#team=' + b64e(teamRequest(ev, crewCounts(staffPlan(600), ev.adjust), "Abu's Kitchen", '98765 00000')));
 assert.deepEqual(treq.roles.find(r => r[0] === 'Waiters'), ['Waiters', 24]);
 const dir = [{ id: 's1', name: 'Ramesh', phone: '98888 77777', role: 'Cook' }];
 const trep = parseLink('#crew=' + b64e(teamReply(treq, 'Joseph', [

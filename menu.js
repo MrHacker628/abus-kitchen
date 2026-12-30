@@ -190,9 +190,9 @@ var MENU_LIB = (() => {
     // ---- Welcome drinks & juices (100 glasses of 200 ml) ----
     ['Lime Water', 'Drinks', 'Lemon=150pcs B; Sugar=3kg R; Black Salt=50g S; Salt=100g R; Ice Cubes=10kg X; Drinking Water=18L R'],
     ['Kokum Sarbat', 'Drinks', 'Kokum Syrup (Agal)=3L R; Sugar=1kg R; Cumin Powder=50g S; Black Salt=50g S; Ice Cubes=10kg X; Drinking Water=16L R'],
-    ['Lemon Mint Mojito', 'Drinks', 'Lemon=200pcs B / Wedges, muddle; Mint Leaves=1.5kg B; Sugar=3kg R / Sugar syrup; Soda (750 ml)=25pcs X; Black Salt=40g S; Ice Cubes=12kg X'],
+    ['Lemon Mint Mojito', 'Drinks', 'Lemon=60pcs B / Wedges, muddle; Mint Leaves=1.5kg B; Sugar=3kg R / Sugar syrup; Soda (750 ml)=25pcs X; Black Salt=40g S; Ice Cubes=12kg X'],
     ['Green Apple Mojito', 'Drinks', 'Green Apple Syrup=2L R; Lemon=100pcs B; Mint Leaves=1kg B; Sugar=1kg R; Soda (750 ml)=25pcs X; Ice Cubes=12kg X'],
-    ['Blue Lagoon', 'Drinks', 'Blue Curacao Syrup=2L R; Lemon=120pcs B; Sugar=1.5kg R; Lemon Soda (2 L)=10pcs X; Mint Leaves=300g B; Ice Cubes=12kg X'],
+    ['Blue Lagoon', 'Drinks', 'Blue Curacao Syrup=2L R; Lemon=50pcs B; Sugar=1.5kg R; Lemon Soda (2 L)=10pcs X; Mint Leaves=300g B; Ice Cubes=12kg X'],
     ['Strawberry Delight', 'Drinks', 'Strawberry Crush=2.5L R; Milk=12L D / Chilled; Vanilla Ice Cream=3L D; Sugar=1kg R; Ice Cubes=6kg X'],
     ['Watermelon Lemonade', 'Drinks', 'Watermelon=25kg B; Lemon=80pcs B; Sugar=2kg R; Mint Leaves=300g B; Black Salt=40g S; Ice Cubes=8kg X'],
     ['Watermelon Juice', 'Drinks', 'Watermelon=35kg B; Sugar=1.5kg R; Black Salt=40g S; Ice Cubes=8kg X'],
@@ -204,7 +204,7 @@ var MENU_LIB = (() => {
     ['Chikoo Milkshake', 'Drinks', 'Chikoo=8kg B; Milk=15L D; Vanilla Ice Cream=2L D; Sugar=1.5kg R; Ice Cubes=5kg X'],
     ['Mango Milkshake', 'Drinks', 'Mango Pulp (tin)=5kg R; Milk=14L D; Vanilla Ice Cream=2L D; Sugar=1kg R; Ice Cubes=5kg X'],
     ['Chocolate Milkshake', 'Drinks', 'Chocolate Syrup=2L R; Cocoa Powder=300g R; Milk=16L D; Chocolate Ice Cream=3L D; Sugar=1.5kg R; Ice Cubes=5kg X'],
-    ['Soft Drinks', 'Drinks', 'Soft Drinks (2 L)=30pcs X / Mix of cola, orange, lemon; Ice Cubes=10kg X'],
+    ['Soft Drinks', 'Drinks', 'Soft Drinks (2 L)=12pcs X / Mix of cola, orange, lemon (about 250 ml a guest); Ice Cubes=10kg X'],
     ['Water Bottle', 'Drinks', 'Packaged Water (500 ml)=150pcs X', [E('Water crate / ice box', 'utensil', 0.2, 0)]],
 
     // ---- Desserts ----
@@ -264,6 +264,9 @@ var MENU_LIB = (() => {
     P('spl2', 'Special 2', 'Golden counter, 50 waiters, starters at table', [['Lemon Mint Mojito'], ['Strawberry Delight'], ['Veg Spring Roll', 0.5], ['Veg Crispy', 0.5], ['Chicken Kabab', 0.5], ['Chicken Pahadi Kabab', 0.5], ['Mutton Dum Biryani'], ['Chicken Bhuna Masala|Chicken Changezi'], ['Chicken Sizzler'], ['Chicken Malai Seekh'], ['Zafrani Pulao', 0.1], ['Chole Masala', 0.1], ['Green Salad'], ['Russian Salad'], ['Boondi Raita'], ['Pickle'], ['Rumali Roti'], ['Water Bottle'], ['Soft Drinks'], ['Live Jalebi'], ['Rabdi'], ['Live Roller Ice Cream'], ['Fresh Fruits']]),
     P('spl3', 'Special 3', 'Golden counter, 50 waiters, live counters', [['Lemon Mint Mojito'], ['Blue Lagoon'], ['Corn Cheese Balls', 0.5], ['Chicken Seekh Kabab', 0.5], ['Chicken Pahadi Kabab', 0.5], ['Chicken Pakoda', 0.5], ['Chicken Chilli Dry', 0.5], ['Gobi Manchurian', 0.5], ['Chicken Malai Tikka', 0.5], ['Mutton Dum Biryani'], ['Chicken Rogan Josh'], ['Pathani Seekh Kebab'], ['Chicken Satay'], ['Veg Dum Biryani', 0.1], ['Hara Bhara Kebab', 0.1], ['Veg Shahi Korma', 0.1], ['Rumali Roti'], ['Butter Kulcha'], ['#gulabjamun'], ['Live Jalebi'], ['Rabdi'], ['Shahi Tukda'], ['Ice Cream'], ['Watermelon Juice'], ['Orange Juice'], ['Lime Water'], ['Water Bottle'], ['Soft Drinks'], ['Shahi Mithai Paan'], ['Pani Puri'], ['Goan Rava Fish Fry']]),
   ];
-  return { dishes, packages, version: 2 };
+  // Quantities corrected after a 600-guest check. Applied to saved dishes only where the old number is unchanged (your own edits stay).
+  const fixes = [[slug('Lemon Mint Mojito'), 'Lemon', 200, 'pcs', 60, 'pcs'], [slug('Blue Lagoon'), 'Lemon', 120, 'pcs', 50, 'pcs'],
+    [slug('Soft Drinks'), 'Soft Drinks (2 L)', 30, 'pcs', 12, 'pcs'], ['gulabjamun', 'Ghee', 2, 'L', 1.8, 'kg']];
+  return { dishes, packages, fixes, version: 3 };
 })();
 if (typeof module !== 'undefined') module.exports = MENU_LIB;
