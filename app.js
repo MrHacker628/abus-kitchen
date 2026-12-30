@@ -330,7 +330,12 @@ const rupees = n => '₹' + Math.round(n).toLocaleString('en-IN');
 // A ready package as order lines: each dish gets its share of the guests (veg mains 10%, etc.).
 function packageItems(pkg, guests, dishes) {
   const g = Math.max(1, Math.round(+guests || 0));
-  return pkg.items.filter(([id]) => dishes.some(d => d.id === id)).map(([dishId, share]) => ({ dishId, qty: Math.max(1, Math.round(g * share)) }));
+  const has = id => dishes.some(d => d.id === id);
+  return pkg.items.map(([id, share, alts = [id]]) => {
+    const ok = alts.filter(has), it = { dishId: ok[0], qty: Math.max(1, Math.round(g * share)) };
+    if (ok.length > 1) it.alts = ok; // client picks one of these (A / B on the menu card)
+    return it;
+  }).filter(it => it.dishId);
 }
 // Client bill: agreed rate x guests, paid in 70% / 20% / 10% (booking, day before, after the event).
 const PAY_STEPS = [['Advance at booking', 0.7], ['Day before / event day', 0.2], ['After the event', 0.1]];
@@ -415,7 +420,7 @@ function migrate() {
   delete S.vendors;
   // Add library dishes once per library version; a dish you deleted or renamed-to-match is not brought back.
   if ((S.libV || 0) < LIB.version) {
-    const have = new Set(S.dishes.flatMap(d => [d.id, d.name.trim().toLowerCase()]));
+    const have = new Set([...S.dishes.flatMap(d => [d.id, d.name.trim().toLowerCase()]), ...(S.gone || [])]);
     LIB.dishes.forEach(d => { if (!have.has(d.id) && !have.has(d.name.toLowerCase())) S.dishes.push(structuredClone(d)); });
     S.libV = LIB.version;
   }
@@ -471,6 +476,7 @@ function renderOrder() {
         <div class="item-title"><h3>${esc(d.name)}</h3>${badge(d.cat)}</div>
         <button data-act="del" class="rm" aria-label="Remove ${esc(d.name)}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
+      ${it.alts ? `<label class="havebox alt">Client's choice: <select data-alt aria-label="Choose the dish">${it.alts.filter(dishById).map(a => `<option value="${esc(a)}"${a === it.dishId ? ' selected' : ''}>${esc(dishById(a).name)}</option>`).join('')}</select></label>` : ''}
       <div class="item-meta"><b class="item-prep"></b><span>${d.ings.length} ingredients${notes ? ` · ${notes} prep notes` : ''} · base ${d.baseQty} ${d.unit}</span></div>
       <div class="item-ctl">
         <div class="stepper"><button data-n="-${step}" aria-label="Decrease by ${step}">−</button>
@@ -1334,7 +1340,7 @@ function initUI() {
     if (!+S.cur.guests) { S.cur.guests = 600; S.cur.lastGuests = 600; }
     S.cur.items = packageItems(pkg, S.cur.guests, S.dishes);
     save(); renderOrder(); renderResults();
-    toast(`✓ ${pkg.name} loaded for ${S.cur.guests} guests (${pkg.note}). Veg mains are set to 10% of guests: change any quantity you need.`);
+    toast(`✓ ${pkg.name} loaded for ${S.cur.guests} guests (${pkg.note}). Veg mains are set to 10% of guests: change any quantity you need.${S.cur.items.some(it => it.alts) ? ' Pick the client\'s choice (e.g. dessert) on the dish card.' : ''}`);
   };
   $('#payInputs').addEventListener('input', e => { const k = e.target.dataset.p; if (k) { S.cur[k] = e.target.value; save(); renderPay(); renderCost(false); } });
   $('#oGuests').addEventListener('input', () => renderPay());
@@ -1356,6 +1362,7 @@ function initUI() {
     if (d && !S.cur.items.some(it => it.dishId === d.id)) { S.cur.items.push({ dishId: d.id, qty: d.unit === 'plates' && +S.cur.guests || d.baseQty }); save(); renderOrder(); }
   };
   $('#items').addEventListener('input', e => {
+    if (e.target.matches('[data-alt]')) { S.cur.items[+e.target.closest('.item').dataset.i].dishId = e.target.value; save(); renderOrder(); return; }
     S.cur.items[+e.target.closest('.item').dataset.i].qty = Math.max(0, +e.target.value || 0); save(); renderResults();
   });
   $('#items').addEventListener('click', e => {

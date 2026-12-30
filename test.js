@@ -145,6 +145,11 @@ for (const d of LIB.dishes) {
 }
 const p2 = LIB.packages.find(p => p.id === 'std2'), it2 = packageItems(p2, 600, all);
 assert.equal(it2.length, p2.items.length, 'every package dish exists');
+LIB.packages.forEach(p => p.items.forEach(([id, , alts = [id]]) => alts.forEach(a => assert.ok(all.some(d => d.id === a), p.id + ' has ' + a))));
+const s1 = packageItems(LIB.packages.find(p => p.id === 'std1'), 600, all);
+assert.ok(s1.some(i => i.dishId === 'm_chicken_gravy'), 'Standard 1 is Chicken Gravy as on the menu card');
+assert.deepEqual(s1.find(i => i.alts).alts, ['gulabjamun', 'm_shahi_kheer'], 'dessert: Gulab Jamun / Kheer, first one loaded');
+assert.deepEqual(packageItems(LIB.packages.find(p => p.id === 'std1'), 600, all.filter(d => d.id !== 'gulabjamun')).find(i => i.dishId === 'm_shahi_kheer').alts, undefined, 'deleted choice falls back to the other');
 assert.equal(it2.find(i => i.dishId === 'biryani').qty, 600);
 assert.equal(it2.find(i => i.dishId === 'm_veg_pulao').qty, 60, 'veg main is 10%');
 const big = compute({ items: it2 }, all).total.find(l => l.name === 'Basmati Rice');
