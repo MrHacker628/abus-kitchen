@@ -122,14 +122,17 @@ function compute(order, dishes) {
 // Equipment & disposables per dish, scaled like ingredients (rounded up per dish) plus fixed backup units.
 // order.eqAdd = extra items for this order only; order.eqAdj = { key: +/- count } on top of the recipe count (an extra item's whole count).
 function equipmentList(parts, order = {}) {
-  const m = new Map();
-  for (const p of parts) for (const e of p.dish.equipmentBom || []) {
-    const name = String(e.itemName || '').trim(); if (!name) continue;
-    const need = Math.ceil((+e.qtyPerBase || 0) * p.qty / p.dish.baseQty - 1e-9), backup = Math.max(0, Math.round(+e.backupCount || 0));
-    const k = name.toLowerCase(), x = m.get(k);
+  const m = new Map(), add = (e, need) => {
+    const name = String(e.itemName || '').trim(); if (!name) return;
+    const backup = Math.max(0, Math.round(+e.backupCount || 0)), k = name.toLowerCase(), x = m.get(k);
     if (x) { x.need += need; x.backup += backup; if (e.notes && !x.notes.includes(e.notes)) x.notes = [x.notes, e.notes].filter(Boolean).join('; '); }
     else m.set(k, { key: k, itemName: name, category: EQUIP_TYPES.includes(e.category) ? e.category : 'utensil', need, backup, notes: e.notes || '' });
-  }
+  };
+  for (const p of parts) for (const e of p.dish.equipmentBom || []) add(e, Math.ceil((+e.qtyPerBase || 0) * p.qty / p.dish.baseQty - 1e-9));
+  // Per event, not per dish: the menu display table, and a cap + gloves for every waiter.
+  if (parts.length) add(eq('Golden table (menu)', 'utensil', 0, 0, 'Menu display'), 1);
+  const plan = parts.length && staffPlan(order.guests, parts.length), waiters = plan ? crewCounts(plan, order.adjust).find(r => r[0] === 'Waiters')[1] : 0;
+  if (waiters) { add(eq('Waiter caps', 'ppe', 0, 2), waiters); add(eq('Waiter gloves (pairs)', 'ppe', 0, 2), waiters); }
   for (const a of order.eqAdd || []) {
     const name = String(a.itemName || '').trim(), k = name.toLowerCase();
     if (name && !m.has(k)) m.set(k, { key: k, itemName: name, category: EQUIP_TYPES.includes(a.category) ? a.category : 'utensil', need: 0, backup: 0, notes: '', extra: true });
@@ -214,8 +217,9 @@ function dispatchList(order, dishes, vendors = [], biz = "Abu's Kitchen", staff 
   const groups = new Map();
   for (const c of cats) {
     const v = pickVendor(vendors, c), phone = v ? waPhone(v.phone) : '', k = phone || c;
-    if (!groups.has(k)) groups.set(k, { phone, cats: [], who: new Set() });
-    groups.get(k).cats.push(c); if (v) groups.get(k).who.add((v.name || '').trim() + (v.isBackup ? ' (backup)' : ''));
+    if (!groups.has(k)) groups.set(k, { phone, cats: [], who: new Set(), ids: new Set() });
+    groups.get(k).cats.push(c); if (v) groups.get(k).ids.add(v.id);
+    if (v) groups.get(k).who.add((v.name || '').trim() + (v.isBackup ? ' (backup)' : ''));
   }
   const out = [...groups.values()].map(gr => {
     const lines = [...head('ORDER'), `📍 *Deliver to:* ${order.deliverTo || order.venue || '-'}`];
@@ -231,7 +235,7 @@ function dispatchList(order, dishes, vendors = [], biz = "Abu's Kitchen", staff 
       lines.push('', `*${c.toUpperCase()}${forG}:*`, ...its.map(i => `• ${i.n}${i.code ? ` [${i.code}]` : ''}: ${fmt(i.q, i.b)}`));
     }
     lines.push('', '_Please reply "ACCEPTED" to confirm._');
-    return { key: gr.cats.join(' + '), cats: gr.cats, phone: gr.phone, who: [...gr.who].filter(w => w && w !== ' (backup)').join(', '), count: items.length, items, text: lines.join('\n') };
+    return { key: gr.cats.join(' + '), cats: gr.cats, phone: gr.phone, who: [...gr.who].filter(w => w && w !== ' (backup)').join(', '), ids: [...gr.ids], count: items.length, items, text: lines.join('\n') };
   });
   if (plan) {
     const crew = crewCounts(plan, order.adjust), lead = pickVendor(vendors, STAFF_LEAD);
@@ -247,7 +251,7 @@ function dispatchList(order, dishes, vendors = [], biz = "Abu's Kitchen", staff 
       PHASES.forEach(ph => duty.filter(d => d.phase === ph).forEach(d => lines.push(`• ${ph[0].toUpperCase() + ph.slice(1)}: ${d.who.name} (${d.who.role})${d.task ? ` - ${d.task}` : ''}`)));
     }
     lines.push('', '_Please confirm the attendance list._');
-    out.push({ key: STAFF_LEAD, cats: [], phone: lead ? waPhone(lead.phone) : '', who: lead?.name || '', count: crew.length, items: [], text: lines.join('\n') });
+    out.push({ key: STAFF_LEAD, cats: [], phone: lead ? waPhone(lead.phone) : '', who: lead?.name || '', ids: lead ? [lead.id] : [], count: crew.length, items: [], text: lines.join('\n') });
   }
   return out;
 }
@@ -292,11 +296,11 @@ function applyTeam(order, staff, rep, at = '', newId = () => Math.random().toStr
   order.team = { by: String(rep.by || ''), at, members };
   return added;
 }
-function quoteReply(req, vendor, rows) {
-  return { t: 'r', id: req.id, key: req.key, by: String(vendor || '').slice(0, 60), items: rows.map(r => [r.n, r.b, Math.max(0, +r.rate || 0), STATUSES.includes(r.st) ? r.st : 'matched', String(r.note || '').slice(0, 120)]) };
+function quoteReply(req, vendor, rows, phone = '') {
+  return { t: 'r', id: req.id, key: req.key, by: String(vendor || '').slice(0, 60), ph: String(phone || '').replace(/[^\d+]/g, '').slice(0, 16), items: rows.map(r => [r.n, r.b, Math.max(0, +r.rate || 0), STATUSES.includes(r.st) ? r.st : 'matched', String(r.note || '').slice(0, 120)]) };
 }
 function applyReply(order, rep, at = '') {
-  (order.quotes ||= {})[rep.key] = { by: rep.by || '', at, items: rep.items.filter(i => Array.isArray(i) && i[0])
+  (order.quotes ||= {})[rep.key] = { by: rep.by || '', ph: String(rep.ph || '').replace(/[^\d+]/g, '').slice(0, 16), at, items: rep.items.filter(i => Array.isArray(i) && i[0])
     .map(([n, b, rate, st, note]) => ({ n: String(n), b: String(b), rate: Math.max(0, +rate || 0), st: STATUSES.includes(st) ? st : 'matched', note: String(note || '') })) };
 }
 // Rates from vendor quotes (override saved prices for this event) and the items that need attention.
@@ -369,7 +373,7 @@ function moneyReport(order, dishes, prices = {}, pay = {}, vendors = []) {
   const c = costing(buy, prices, { staff: handStaff ?? staffAuto, other: other + transport + rc.loss, profit: order.profit ?? 30, plates, quoted: qs.rates, foodOverride: order.foodOverride });
   const pp = payPlan(order), bill = pp.total || c.quote, profit = bill - c.cost;
   const vendorPay = dispatchList(order, dishes, vendors).filter(m => m.key !== STAFF_LEAD)
-    .map(m => ({ ...m, by: order.quotes?.[m.key]?.by || '', amount: c.lines.filter(l => m.cats.includes(l.cat)).reduce((s, l) => s + l.amount, 0) }));
+    .map(m => ({ ...m, by: order.quotes?.[m.key]?.by || '', phone: m.phone || waPhone(order.quotes?.[m.key]?.ph), amount: c.lines.filter(l => m.cats.includes(l.cat)).reduce((s, l) => s + l.amount, 0) }));
   const plateSets = plan ? supplies(g)[0][1] : 0;
   return { parts, c, plates, vendorPay, plateSets, staffRows, staffAuto, staff: handStaff ?? staffAuto, staffByHand: handStaff != null, trips, tripRate, transport, other, rc, equip, pp,
     bill, billFromRate: pp.total > 0, profit, margin: bill ? profit / bill * 100 : 0 };
@@ -527,13 +531,16 @@ function renderOps() {
   $('#dutyCount').textContent = duty.length ? `· ${duty.length}` : '';
   $('#dutyList').innerHTML = PHASES.flatMap(ph => duty.filter(d => d.phase === ph)).map(d => `<div class="logrow"><span><b>${cap(d.phase)}</b> · ${esc(d.who ? `${d.who.name} (${d.who.role})` : 'Removed staff')}${d.task ? ` – ${esc(d.task)}` : ''}</span>
     ${d.who && waPhone(d.who.phone) ? `<button type="button" class="btn-ghost sm" data-wa="${d.i}">WhatsApp</button>` : ''}<button type="button" class="rm" data-i="${d.i}" aria-label="Remove duty">✕</button></div>`).join('');
-  const sent = o.sent || {};
+  const sent = o.sent || {}, rateNow = o.date && o.date <= new Date().toLocaleDateString('en-CA'); // after the event: rate each vendor (private, never sent)
+  const rateRow = id => { const v = S.vendorList.find(x => x.id === id); if (!v) return ''; const r = v.ratings?.[o.id] || {};
+    return `<div class="rate" data-vid="${esc(id)}"><span>Rate ${esc(v.name || 'vendor')}</span>${[1, 2, 3, 4, 5].map(n => `<button type="button" class="star${n <= (r.s || 0) ? ' on' : ''}" data-star="${n}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`).join('')}
+      <input data-rnote value="${esc(r.c || '')}" placeholder="Comment: on time? quality?" aria-label="Comment about ${esc(v.name || 'vendor')}"></div>`; };
   $('#dispatch').innerHTML = dispatchList(o, S.dishes, S.vendorList, S.biz, S.staff).map(m => {
     const q = o.quotes?.[m.key], bad = q ? q.items.filter(i => i.st !== 'matched').length : 0;
     return `<div class="vrow"><div><b>${esc(m.key)}</b>
-    <small>${m.count} ${m.key === STAFF_LEAD ? 'role' : 'item'}${m.count === 1 ? '' : 's'} · ${m.phone ? `${m.who ? esc(m.who) + ' ' : ''}+${m.phone}` : 'no number saved'}${sent[m.key] ? ` · <span class="sent">✓ Sent ${esc(sent[m.key])}</span>` : ''}${q ? ` · <span class="${bad ? 'bad' : 'sent'}">Quote${q.by ? ' from ' + esc(q.by) : ''}${bad ? ` ⚠ ${bad}` : ' ✓'}</span>` : ''}</small></div>
+    <small>${m.count} ${m.key === STAFF_LEAD ? 'role' : 'item'}${m.count === 1 ? '' : 's'} · ${m.phone ? `${m.who ? esc(m.who) + ' ' : ''}+${m.phone}` : 'no number saved'}${sent[m.key] ? ` · <span class="sent">✓ Sent ${esc(sent[m.key])}</span>` : ''}${q ? ` · <span class="${bad ? 'bad' : 'sent'}">Quote${q.by ? ' from ' + esc(q.by) : ''}${q.ph ? ' ' + esc(q.ph) : ''}${bad ? ` ⚠ ${bad}` : ' ✓'}</span>` : ''}</small></div>
     <div class="vbtns">${m.key === STAFF_LEAD ? `<button class="btn-ghost sm" data-act="team" data-key="${esc(m.key)}">${t('Ask team')}</button>` : `<button class="btn-ghost sm" data-act="quote" data-key="${esc(m.key)}">${t('Quote')}</button>`}<button class="btn-ghost sm" data-act="copy" data-key="${esc(m.key)}">${t('Copy')}</button>
-    <button class="btn-cta sm" data-act="send" data-key="${esc(m.key)}">${t(sent[m.key] ? 'Resend' : 'Send')}</button></div></div>`;
+    <button class="btn-cta sm" data-act="send" data-key="${esc(m.key)}">${t(sent[m.key] ? 'Resend' : 'Send')}</button></div></div>${rateNow ? m.ids.map(rateRow).join('') : ''}`;
   }).join('') || '<div class="empty"><b>Nothing to send yet</b>Add dishes, or enter the guest count for the staff roster.</div>';
   renderEquip();
 }
@@ -686,6 +693,13 @@ function renderCal() {
       <button type="button" class="btn-outline sm" data-open="${esc(o.id)}">${esc(t('Open Order'))}</button></div>`).join('') || '<p class="muted small">No events on this day.</p>'}</div>` : ''}`;
 }
 
+// Owner's private rating: average stars over rated events, and the latest comments.
+function vRating(v) {
+  const rs = Object.values(v.ratings || {}).filter(r => r.s || r.c).sort((a, b) => String(b.d).localeCompare(String(a.d)));
+  const st = rs.filter(r => r.s); if (!rs.length) return '';
+  return `<p class="vrate">${st.length ? `<b>★ ${(st.reduce((s, r) => s + r.s, 0) / st.length).toFixed(1)}</b> from ${st.length} event${st.length > 1 ? 's' : ''}` : 'Not rated yet'}${rs.filter(r => r.c).slice(0, 3)
+    .map(r => `<br><small>${r.s ? r.s + '★ ' : ''}${esc(r.ev || 'Event')} ${esc(fmtDate(r.d))}: “${esc(r.c)}”</small>`).join('')}</p>`;
+}
 function renderVendors() {
   $('#vendorFields').innerHTML = [...ICATS, STAFF_LEAD].map(c => {
     const vs = S.vendorList.filter(v => v.cat === c), on = vs.filter(v => v.active !== false).length;
@@ -694,7 +708,7 @@ function renderVendors() {
       <input data-v="phone" type="tel" inputmode="tel" value="${esc(v.phone)}" placeholder="WhatsApp number" aria-label="WhatsApp number">
       <label class="tog"><input type="checkbox" data-v="active" ${v.active !== false ? 'checked' : ''}><span>${esc(t('Active'))}</span></label>
       <label class="tog"><input type="checkbox" data-v="isBackup" ${v.isBackup ? 'checked' : ''}><span>${esc(t('Backup'))}</span></label>
-      <button type="button" class="rm" data-act="rm" aria-label="Remove vendor">✕</button></div>`).join('')}
+      <button type="button" class="rm" data-act="rm" aria-label="Remove vendor">✕</button></div>${vRating(v)}`).join('')}
       <button type="button" class="btn-ghost sm" data-add="${esc(c)}">${esc(t('+ Add vendor'))}</button></div>`;
   }).join('');
 }
@@ -927,7 +941,9 @@ async function importBackup(file) {
   const str = v => typeof v === 'string';
   if (data.vendors && typeof data.vendors === 'object') merge(S.vendorList, vendorsFromOld(data.vendors)); // version 1 backups
   if (Array.isArray(data.vendorList)) merge(S.vendorList, data.vendorList.filter(v => v && str(v.id) && str(v.cat))
-    .map(v => ({ id: v.id, cat: v.cat === STAFF_LEAD ? v.cat : catOf(v.cat), name: String(v.name || ''), phone: String(v.phone || ''), active: v.active !== false, isBackup: !!v.isBackup })));
+    .map(v => ({ id: v.id, cat: v.cat === STAFF_LEAD ? v.cat : catOf(v.cat), name: String(v.name || ''), phone: String(v.phone || ''), active: v.active !== false, isBackup: !!v.isBackup,
+      ...(v.ratings && typeof v.ratings === 'object' && !Array.isArray(v.ratings) ? { ratings: Object.fromEntries(Object.entries(v.ratings).map(([k, r]) =>
+        [k, { s: Math.min(5, Math.max(0, Math.round(+r?.s || 0))), c: String(r?.c || '').slice(0, 200), ev: String(r?.ev || ''), d: String(r?.d || '') }])) } : {}) })));
   if (Array.isArray(data.staff)) merge(S.staff, data.staff.filter(x => x && str(x.id))
     .map(x => ({ id: x.id, name: String(x.name || ''), phone: String(x.phone || ''), role: ROLES.includes(x.role) ? x.role : ROLES[0] })));
   if (str(data.myPhone) && !S.myPhone) S.myPhone = data.myPhone;
@@ -946,6 +962,7 @@ function renderVendorQuote(req) {
   $('#tab-vendor').innerHTML = `<div class="page-head"><div><p class="eyebrow">${esc(t('Quote request'))}</p><h1>${esc(req.biz || 'Caterer')}</h1>
     <p class="muted small">${esc(req.ev || 'Event')} · ${esc(fmtDate(req.date))}${req.venue ? ' · ' + esc(req.venue) : ''} · <b>${esc(req.key)}</b></p></div></div>
     <div class="card"><label>${esc(t('Your name / shop'))}<input id="qBy" autocomplete="organization"></label>
+    <label>${esc(t('Your phone'))}<input id="qPh" type="tel" inputmode="tel" autocomplete="tel" placeholder="98XXXXXXXX"></label>
     <p class="muted small mt">Enter your rate for each item. If you will send something else, choose <b>${esc(t('replaced'))}</b> and write what.</p>
     <div id="qRows">${req.items.map(([n, code, q, b], i) => `<div class="qrow st-matched" data-i="${i}">
       <div class="qname"><b>${esc(n)}${code ? ` <small>[${esc(code)}]</small>` : ''}</b><small>${fmt(q, b)}</small></div>
@@ -971,12 +988,13 @@ function renderVendorQuote(req) {
   $('#qRows').addEventListener('input', update);
   $('#qRows').addEventListener('change', update);
   $('#qSend').onclick = () => {
-    const rs = rows(), by = $('#qBy').value.trim();
+    const rs = rows(), by = $('#qBy').value.trim(), ph = $('#qPh').value.trim();
     if (!by) { $('#qBy').focus(); return alert('Please enter your name or shop name.'); }
+    if (!waPhone(ph)) { $('#qPh').focus(); return alert('Please enter your phone number.'); }
     if (rs.some(r => r.st !== 'unavailable' && !r.rate) && !confirm('Some items have no rate. Send anyway?')) return;
-    const hash = `#reply=${b64e(quoteReply(req, by, rs))}`, link = location.origin + location.pathname + hash;
+    const hash = `#reply=${b64e(quoteReply(req, by, rs, ph))}`, link = location.origin + location.pathname + hash;
     inboxPost(req, hash);
-    const lines = [`*QUOTE - ${by}*`, `For: ${req.biz || 'Caterer'} · ${req.ev || 'Event'} · ${fmtDate(req.date)}`, ''];
+    const lines = [`*QUOTE - ${by}* (${ph})`, `For: ${req.biz || 'Caterer'} · ${req.ev || 'Event'} · ${fmtDate(req.date)}`, ''];
     rs.forEach(r => lines.push(r.st === 'unavailable' ? `• ${r.n}: NOT AVAILABLE`
       : `• ${r.n}: ₹${r.rate}/${unit(r.b)} = ${rupees(sub(r))}${r.st === 'replaced' ? ` (REPLACED: ${r.note || 'see note'})` : ''}`));
     lines.push('', `*Total: ${rupees(rs.reduce((s, r) => s + sub(r), 0))}*`, '', 'Tap to add this quote to the caterer\'s app:', link);
@@ -1214,7 +1232,11 @@ function initUI() {
     }
     save(); renderOrder();
   });
+  const rate = (el, f) => { const v = S.vendorList.find(x => x.id === el.closest('.rate')?.dataset.vid); if (!v) return;
+    const r = ((v.ratings ||= {})[S.cur.id] ||= { s: 0, c: '' }); f(r); r.ev = S.cur.event || ''; r.d = S.cur.date || ''; save(); renderOps(); renderVendors(); };
+  $('#dispatch').addEventListener('change', e => { if (e.target.matches('[data-rnote]')) rate(e.target, r => { r.c = e.target.value.trim().slice(0, 200); }); });
   $('#dispatch').addEventListener('click', async e => {
+    const st = e.target.closest('[data-star]'); if (st) return rate(st, r => { r.s = +st.dataset.star; });
     const b = e.target.closest('button[data-key]'); if (!b) return;
     const m = dispatchList(S.cur, S.dishes, S.vendorList, S.biz, S.staff).find(x => x.key === b.dataset.key); if (!m) return;
     if (b.dataset.act === 'copy') return copyText(m.text, b);

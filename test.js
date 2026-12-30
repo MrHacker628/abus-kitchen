@@ -79,6 +79,17 @@ assert.equal(eqp[0].category, 'utensil');
   assert.deepEqual([F('Gas cylinder').total, F('Gas cylinder').extra], [2, true]);
   assert.ok(!F('Serving ladle') && equipAll.find(e => e.itemName === 'Serving ladle').total === 0, 'ladle at 0: shown, not packed');
 }
+{ // per event: 1 golden table; a cap and gloves per waiter (+2 spare), following crew changes
+  assert.equal(E('Golden table (menu)').total, 1);
+  assert.ok(!E('Waiter caps'), 'no guests: no waiter count yet');
+  const F = n => compute({ guests: 320, adjust: [{ role: 'Waiters', delta: 2 }], items: [{ dishId: 'biryani', qty: 320 }] }, SAMPLE).equip.find(e => e.itemName === n);
+  assert.deepEqual([F('Waiter caps').total, F('Waiter gloves (pairs)').total, F('Golden table (menu)').total], [14, 14, 1]); // 10 + 2 waiters, +2 spare
+  assert.ok(!compute({ guests: 320, items: [] }, SAMPLE).equip.length, 'no dishes: no equipment');
+}
+{ // the vendor's phone travels with the quote
+  const o = {}; applyReply(o, quoteReply({ id: 'x', key: 'Produce' }, 'Ravi Veg', [], '98765 43210'));
+  assert.equal(o.quotes.Produce.ph, '9876543210');
+}
 const rc = reconcile(eqp, { 'serving ladle': { back: 3, cost: 150 }, 'biryani deg (handi)': { out: 4, back: 4 } });
 assert.equal(rc.rows.find(r => r.key === 'serving ladle').missingQty, 1);              // 4 sent, 3 back
 assert.equal(rc.loss, 150);
