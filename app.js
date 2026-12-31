@@ -182,7 +182,8 @@ function staffPlan(guests, parts = [], minWaiters = 0) {
   };
 }
 // Bottled water on the menu: no separate drinking water, or it would be bought twice.
-const supplies = (g, bottled = false) => [['Plate & cup sets', Math.ceil(g * 1.15), 'pcs'], ...(bottled ? [] : [['Drinking water', Math.ceil(g * 1.5) * 1000, 'ml']])];
+// No disposable plate sets: plates, spoons and bowls go on the equipment list (one per guest).
+const supplies = (g, bottled = false) => bottled ? [] : [['Drinking water', Math.ceil(g * 1.5) * 1000, 'ml']];
 // Crew after manual changes (e.g. +5 waiters for a VIP section); each change is logged with its reason.
 function crewCounts(plan, adjust = []) {
   return plan.staff.map(([role, n]) => {
@@ -396,8 +397,7 @@ function moneyReport(order, dishes, prices = {}, pay = {}, vendors = []) {
   const pp = payPlan(order), bill = pp.total || c.quote, profit = bill - c.cost;
   const vendorPay = dispatchList(order, dishes, vendors).filter(m => m.key !== STAFF_LEAD)
     .map(m => ({ ...m, by: order.quotes?.[m.key]?.by || '', phone: m.phone || waPhone(order.quotes?.[m.key]?.ph), amount: c.lines.filter(l => m.cats.includes(l.cat)).reduce((s, l) => s + l.amount, 0) }));
-  const plateSets = plan ? plan.sup[0][1] : 0;
-  return { parts, c, plates, vendorPay, plateSets, staffRows, staffAuto, staff: handStaff ?? staffAuto, staffByHand: handStaff != null, trips, tripRate, transport, other, rc, equip, pp,
+  return { parts, c, plates, vendorPay, staffRows, staffAuto, staff: handStaff ?? staffAuto, staffByHand: handStaff != null, trips, tripRate, transport, other, rc, equip, pp,
     bill, billFromRate: pp.total > 0, profit, margin: bill ? profit / bill * 100 : 0 };
 }
 
@@ -527,7 +527,7 @@ function renderOps() {
   $('#staffPill').textContent = plan ? `${crew.reduce((s, [, c]) => s + c, 0)} staff · ${o.guests} guests` : 'Set guests';
   const grp = (title, rows) => `<div class="res-group"><p class="cat">${title}</p><ul class="lines">${rows.map(([k, v]) => `<li><div class="ln"><span>${esc(k)}</span><i></i><b>${esc(v)}</b></div></li>`).join('')}</ul></div>`;
   $('#staffBody').innerHTML = plan
-    ? `<div class="ops">${grp('Crew', crew.filter(([, c, d]) => c || d).map(([k, c, d]) => [k, d ? `${c} (${d > 0 ? '+' : ''}${d})` : c]))}${grp('Logistics', plan.logistics)}${grp('Supplies', plan.supplies)}</div>`
+    ? `<div class="ops">${grp('Crew', crew.filter(([, c, d]) => c || d).map(([k, c, d]) => [k, d ? `${c} (${d > 0 ? '+' : ''}${d})` : c]))}${grp('Logistics', plan.logistics)}${plan.supplies.length ? grp('Supplies', plan.supplies) : ''}</div>`
     : '<div class="empty"><b>How many guests?</b>Enter the guest count in Event Details to see waiters, cooks, helpers and supplies.</div>';
   setOpts($('#adjRole'), opts(CREW_ROLES, 'Waiters'));
   const adj = o.adjust || [];
@@ -865,7 +865,7 @@ function buildOwnerPdf() {
   const plates = R.plates ? ` (${rs(c.perPlate)} / plate)` : '';
   block('Summary', { body: [
     ['Client', [o.client, o.clientPhone].filter(Boolean).join('  ·  ') || '-'],
-    ['Plates', `booked ${Math.round(+o.guests) || '-'}  ·  served ${o.served ? Math.round(+o.served) : 'not entered yet'}` + (R.plateSets ? `  ·  plate sets bought ${R.plateSets}${o.served ? `, ${Math.max(0, R.plateSets - Math.round(+o.served))} left over` : ''}` : '')],
+    ['Plates', `booked ${Math.round(+o.guests) || '-'}  ·  served ${o.served ? Math.round(+o.served) : 'not entered yet'}`],
     [R.billFromRate ? `Client bill (${R.pp.plates} plates x ${rs(+o.rate)})` : `Quote (cost + ${+(o.profit ?? 30) || 0}%)`, rs(R.bill)],
     ['Received', rs(R.pp.paid)], ['Balance due', rs(R.billFromRate ? R.pp.balance : 0)],
     ['Ingredients & disposables' + (c.overridden ? ' (entered by hand)' : c.missing ? ` (${c.missing} not priced)` : ''), rs(c.food)],
