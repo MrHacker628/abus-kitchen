@@ -5,6 +5,7 @@ const CATS = ['Rice/Biryani', 'Gravy', 'Starter', 'Dessert', 'Goan Special', 'Ve
 const LIB = typeof MENU_LIB !== 'undefined' ? MENU_LIB : require('./menu.js'); // dish library + ready packages (menu.js)
 // Vendor buckets: each category can go to its own vendor.
 const ICATS = ['Bhaji / Kachha Masala', 'Sukha Masala', 'Ration', 'Dairy', 'Meat & Seafood', 'Disposables & Utensils', 'Extras (Tea / Paan / Counters)'];
+const SUPPORT_PHONE = ''; // the app maker's WhatsApp for "Report a problem"; empty = the user picks the contact
 const DISP = ICATS[5], STAFF_LEAD = 'Staff lead', BIZ_FALLBACK = 'Catering & Events'; // printed only when Settings has no business name
 // Category names before the vendor-bucket upgrade, so old recipes and backups keep working.
 const OLD_CAT = { Produce: ICATS[0], Spices: ICATS[1], Grocery: ICATS[2], Dairy: ICATS[3], Meat: ICATS[4], Disposables: ICATS[5] };
@@ -162,7 +163,7 @@ function prepWeight(lines) {
 }
 function totalsLine(parts) {
   const sum = u => +parts.filter(p => p.dish.unit === u).reduce((s, p) => s + p.qty, 0).toFixed(2);
-  return [sum('plates') && `${sum('plates')} plates`, sum('kg') && `${sum('kg')} kg`].filter(Boolean).join(' + ') || '0';
+  return [sum('plates') && `${sum('plates')} portions`, sum('kg') && `${sum('kg')} kg`].filter(Boolean).join(' + ') || '0'; // portions of all dishes added up, not plates
 }
 
 
@@ -465,7 +466,7 @@ function migrate() {
 }
 function load() {
   try { S = storageAdapter.load(); } catch { S = null; }
-  if (!S || !Array.isArray(S.dishes)) S = { biz: '', dishes: structuredClone(SAMPLE), orders: [], cur: blankOrder() };
+  if (!S || !Array.isArray(S.dishes)) S = { biz: '', simple: true, dishes: structuredClone(SAMPLE), orders: [], cur: blankOrder() };
   migrate();
 }
 function save() {
@@ -764,11 +765,16 @@ function renderStaffDir() {
     <select data-s="role" aria-label="Role">${opts(ROLES, x.role)}</select>
     <button type="button" class="rm" data-act="rm" aria-label="Remove staff member">✕</button></div>`).join('') || '<p class="muted small">No staff added yet.</p>';
 }
+// 6: not logged in and orders saved only on this phone -> ask to log in or download a backup (again 30 days after the last backup or "Later").
+function renderSafe() {
+  const last = Math.max(S.backupAt || 0, S.safeLater || 0);
+  $('#safeBox').hidden = !!auth || !S.orders?.length || Date.now() - last < 30 * 864e5;
+}
 // The header always says Abu's Kitchen (the app); the business name goes only on bills, PDFs and messages. A new caterer is asked for it.
 function renderBrand() { $('#bizSetup').hidden = !!(S.biz || '').trim(); }
 function renderAll() {
   renderOrder(); renderDishes(); renderOrders(); renderVendors(); renderStaffDir();
-  renderBrand(); $('#biz').value = S.biz; $('#myPhone').value = S.myPhone || ''; $('#bizAddr').value = S.bizAddr || '';
+  renderBrand(); renderSafe(); document.body.classList.toggle('simple', !!S.simple); $('#simpleMode').checked = !!S.simple; $('#biz').value = S.biz; $('#myPhone').value = S.myPhone || ''; $('#bizAddr').value = S.bizAddr || '';
   $('#helpVideo').innerHTML = HELP_VIDEO
     ? `<div class="video"><iframe src="${esc(HELP_VIDEO)}" title="Walkthrough video" allow="encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>`
     : `<p class="muted">${esc(t('Video coming soon.'))}</p>`;
@@ -829,7 +835,7 @@ function pdfStart(kind, parts) {
   doc.setFont('times', 'italic'); doc.setFontSize(15); doc.setTextColor(...INK);
   doc.text(o.event || 'Event', W / 2, 40, { align: 'center' });
   rule(45, 0.2);
-  const info = [['DATE', o.date || '-'], ['TIME', o.time || '-'], ['VENUE', o.venue || '-'], ['GUESTS', String(o.guests || '-')], ['DISHES', String(parts.length)], ['TOTAL', totalsLine(parts)]];
+  const info = [['DATE', o.date || '-'], ['TIME', o.time || '-'], ['VENUE', o.venue || '-'], ['GUESTS', String(o.guests || '-')], ['DISHES', String(parts.length)], ['ALL DISHES', totalsLine(parts)]];
   const cw = (W - 28) / info.length;
   info.forEach(([k, v], i) => {
     const x = 14 + cw * i + cw / 2;
@@ -1041,6 +1047,7 @@ function exportBackup() {
   const blob = new Blob([JSON.stringify({ app: 'caterprep-goa', version: 2, biz: S.biz, myPhone: S.myPhone, bizAddr: S.bizAddr, vendorList: S.vendorList, staff: S.staff, prices: S.prices, pay: S.pay, dishes: S.dishes, orders: S.orders }, null, 2)], { type: 'application/json' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `abus-kitchen-backup-${new Date().toISOString().slice(0, 10)}.json` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  S.backupAt = Date.now(); save(); renderSafe();
 }
 const validDish = d => d && typeof d.id === 'string' && d.name && +d.baseQty > 0 && Array.isArray(d.ings)
   && d.ings.every(i => i && i.name && +i.qty >= 0 && TO_BASE[i.unit]);
@@ -1668,6 +1675,18 @@ function initUI() {
   $('#biz').addEventListener('input', e => { S.biz = e.target.value; save(); renderBrand(); });
   $('#bizSetup').onsubmit = e => { e.preventDefault(); const n = $('#bizFirst').value.trim().slice(0, 60); if (!n) return; S.biz = n; save(); renderAll(); toast(`✓ Saved: ${n}. Change it any time in Settings.`); };
   $('#exportBtn').onclick = exportBackup;
+  $('#safeBox').onclick = e => {
+    const b = e.target.closest('[data-safe]'); if (!b) return;
+    if (b.dataset.safe === 'backup') return exportBackup();
+    if (b.dataset.safe === 'later') { S.safeLater = Date.now(); save(); return renderSafe(); }
+    $('#acctBtn').click();
+  };
+  $('#simpleMode').onchange = e => { S.simple = e.target.checked; save(); renderAll(); };
+  // 4: problems come straight to the app's maker on WhatsApp, with the version and the screen they were on.
+  $('#reportBtn').onclick = async () => {
+    const v = (await caches?.keys().catch(() => []) || []).find(k => k.startsWith('abus-kitchen-')) || '';
+    openWa(SUPPORT_PHONE, `*Abu's Kitchen - problem report* ${v.replace('abus-kitchen-', '')}\nPhone: ${navigator.userAgent.match(/\(([^)]+)\)/)?.[1] || '-'}\n\nWhat went wrong:\n`);
+  };
   $('#importFile').addEventListener('change', e => { if (e.target.files[0]) importBackup(e.target.files[0]); e.target.value = ''; });
 
   // Install prompt (Android/desktop Chrome/Edge) + iOS hint

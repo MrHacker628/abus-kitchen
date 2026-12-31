@@ -63,6 +63,8 @@
   <section id="tab-order" class="tab active">
     <form id="bizSetup" class="card bizsetup" hidden><b>What&rsquo;s your business name?</b><small>It goes on your client bills, kitchen PDF and WhatsApp messages.</small>
       <div class="eqadd"><input id="bizFirst" placeholder="e.g. Fernandes Caterers" aria-label="Business name" maxlength="60" required><button class="btn-cta sm">Save</button></div></form>
+    <div id="safeBox" class="card bizsetup" hidden><b>Keep your orders safe</b><small>Your orders are saved only on this phone. If the phone is lost, they are gone. Log in to keep them in your account, or download a backup file.</small>
+      <div class="row-actions"><button type="button" class="btn-cta sm" data-safe="login">Log in</button><button type="button" class="btn-outline sm" data-safe="backup">Download backup</button><button type="button" class="btn-ghost sm" data-safe="later">Later</button></div></div>
     <details class="hero" id="hero">
       <summary><span class="eyebrow">Abu&rsquo;s Kitchen · Catering &amp; Events</span><h1>Precision Prep for <em>Goa’s Finest</em> Kitchens</h1></summary>
       <p class="lede">Scale every recipe to the plate, merge the market list, and send the kitchen a polished prep sheet in one touch.</p>
@@ -78,8 +80,8 @@
     <nav id="osec" class="osec" aria-label="Order sections">
       <button type="button" data-sec="event" data-i18n>Event &amp; Menu</button>
       <button type="button" data-sec="list" data-i18n>Market List</button>
-      <button type="button" data-sec="staff" data-i18n>Staff</button>
-      <button type="button" data-sec="equip" data-i18n>Equipment</button>
+      <button type="button" data-sec="staff" data-adv data-i18n>Staff</button>
+      <button type="button" data-sec="equip" data-adv data-i18n>Equipment</button>
       <button type="button" data-sec="money" data-i18n>Money</button>
       <button type="button" data-sec="send" data-i18n>Send</button>
       <button type="button" data-sec="all" data-i18n>Show all</button>
@@ -146,7 +148,7 @@
         <div id="results"></div>
       </div>
 
-      <div class="card" data-sec="staff">
+      <div class="card" data-sec="staff" data-adv>
         <div class="card-head"><h2 data-i18n>Staff &amp; Logistics</h2><span id="staffPill" class="pill">Set guests</span></div>
         <div id="staffBody"></div>
         <details class="mt fold"><summary><span data-i18n>Change crew count</span> <span id="adjCount" class="muted"></span></summary>
@@ -178,7 +180,7 @@
         </div>
       </div>
 
-      <div class="card" data-sec="equip">
+      <div class="card" data-sec="equip" data-adv>
         <div class="card-head"><h2 data-i18n>Equipment &amp; Disposables</h2><span id="equipPill" class="pill">From recipes</span></div>
         <div id="equipBody"></div>
         <button id="equipPdf" type="button" class="btn-outline sm mt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"/></svg><span data-i18n>Equipment PDF</span></button>
@@ -189,7 +191,7 @@
         </details>
       </div>
 
-      <div class="card" data-sec="money">
+      <div class="card" data-sec="money" data-adv>
         <div class="card-head"><h2 data-i18n>Costing</h2><span id="costPill" class="pill">Private</span></div>
         <p class="muted small">Only for you: never in the kitchen PDF or WhatsApp. Ingredient prices are saved for your next orders.</p>
         <div id="quoteWarn"></div>
@@ -263,6 +265,10 @@
       <p id="syncState" class="muted small mt"></p>
     </div>
     <div class="card">
+      <h2 data-i18n>Simple mode</h2>
+      <label class="chk"><input id="simpleMode" type="checkbox"> <span>Show only what most caterers need: menu, market list, sending to vendors and the client bill. Turn it off to see staff, equipment and costing too.</span></label>
+    </div>
+    <div class="card">
       <h2 data-i18n>Your House</h2>
       <div class="grid">
         <label>Business name (on bills, PDFs and WhatsApp)<input id="biz"></label>
@@ -304,6 +310,35 @@
         <li data-i18n="help5">Send a quote link: the vendor fills in rates and sends it back; paste the reply to update your costing.</li>
         <li data-i18n="help6">Download the Kitchen PDF and Equipment PDF. After the event, count what came back.</li>
       </ol>
+    </div>
+    <div class="card howto">
+      <h2 data-i18n>How to…</h2>
+      <details><summary>Make the market list for an event</summary><ol>
+        <li>Order → Event &amp; Menu: write the client, guests, date and venue.</li>
+        <li>Pick a ready package, or add dishes one by one with <b>+ Add Dish</b>. Plate dishes follow the guest count.</li>
+        <li>Open <b>Market List</b>. Tick what you already have in stock; it will not be ordered.</li></ol></details>
+      <details><summary>Send each vendor their list</summary><ol>
+        <li>Settings → Vendors: save each vendor's WhatsApp number once.</li>
+        <li>Order → <b>Send</b>. Tap <b>See list</b> to check a vendor's items: remove what you have, change an amount, or add an extra item.</li>
+        <li>Tap <b>Send</b> on the vendor. WhatsApp opens with their list ready. Or tap <b>Quote</b> to get their rates first.</li></ol></details>
+      <details><summary>Make the client bill</summary><ol>
+        <li>Order → <b>Money</b> → Client &amp; Payments: client name, phone and rate per plate.</li>
+        <li>The booking amount and the payment plan are worked out for you. Add each payment when it comes.</li>
+        <li>Tap <b>Client bill PDF</b> and send it to the client.</li></ol></details>
+      <details><summary>Add your own recipe</summary><ol>
+        <li>Dishes → <b>+ Add New Dish</b>. Write the dish for a base amount, for example 50 plates.</li>
+        <li>Add each ingredient with its amount for that base. The app scales it for any number of guests.</li>
+        <li>After an event, correct the amounts if you bought too much or too little.</li></ol></details>
+      <details><summary>Keep your data safe</summary><ol>
+        <li>Settings → Login &amp; Sync: log in, and your orders are kept in your account and on your other phone or laptop.</li>
+        <li>Not logged in? Settings → <b>Export Backup</b> once a month and send the file to yourself on WhatsApp.</li></ol></details>
+      <details><summary>See staff, equipment and costing</summary><ol>
+        <li>Settings → turn <b>Simple mode</b> off. Staff, Equipment and Costing appear on the Order page.</li></ol></details>
+    </div>
+    <div class="card">
+      <h2 data-i18n>Something not working?</h2>
+      <p class="muted">Tell us on WhatsApp what went wrong and on which screen. A screenshot helps.</p>
+      <button id="reportBtn" type="button" class="btn-outline sm" data-i18n>Report a problem</button>
     </div>
     <div class="card">
       <h2 data-i18n>Walkthrough video</h2>

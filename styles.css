@@ -486,3 +486,9 @@ dialog h3 small { font: 500 .8rem var(--sans); }
 @media (max-width: 600px) { #equipBody .ops { grid-template-columns: 1fr; } }
 .bizsetup { display: grid; gap: .4rem; border-color: var(--gold); } .bizsetup small { color: var(--muted); }
 .rrow.w3 { grid-template-columns: minmax(0, 1fr) 56px 96px; } /* washer form: item, sent, back */
+.chk { flex-direction: row; align-items: flex-start; gap: .6rem; text-transform: none; letter-spacing: 0; font-size: .9rem; font-weight: 400; color: var(--ink); }
+.chk input { appearance: auto; -webkit-appearance: checkbox; width: 1.2rem; height: 1.2rem; min-height: 0; padding: 0; margin-top: .15rem; flex: none; accent-color: var(--gold-ink); box-shadow: none; }
+body.simple [data-adv] { display: none !important; } /* Simple mode: staff, equipment and costing are hidden */
+.howto details { border-bottom: 1px solid var(--hair); padding: .55rem 0; }
+.howto summary { cursor: pointer; font-weight: 600; }
+.howto ol { margin: .4rem 0 0; padding-left: 1.2rem; color: var(--ink2); }

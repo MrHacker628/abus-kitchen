@@ -18,7 +18,7 @@ assert.equal(fmt(t('Curd').q, t('Curd').b), '4 kg');               // 1.5kg*2 + 
 assert.equal(total.filter(l => l.name === 'Onions').length, 1);
 assert.equal(total[0].cat, 'Bhaji / Kachha Masala');
 assert.equal(catOf('Grocery'), 'Ration'); assert.equal(catOf('Meat & Seafood'), 'Meat & Seafood');
-assert.equal(totalsLine(parts), '100 plates + 10 kg');
+assert.equal(totalsLine(parts), '100 portions + 10 kg');
 assert.equal(prepWeight([{ q: 1500, b: 'g' }, { q: 500, b: 'g' }, { q: 750, b: 'ml' }, { q: 3, b: 'pcs' }]), '2 kg + 750 ml');
 assert.equal(prepWeight([]), '—');
 
