@@ -5,7 +5,7 @@ const CATS = ['Rice/Biryani', 'Gravy', 'Starter', 'Dessert', 'Goan Special', 'Ve
 const LIB = typeof MENU_LIB !== 'undefined' ? MENU_LIB : require('./menu.js'); // dish library + ready packages (menu.js)
 // Vendor buckets: each category can go to its own vendor.
 const ICATS = ['Bhaji / Kachha Masala', 'Sukha Masala', 'Ration', 'Dairy', 'Meat & Seafood', 'Disposables & Utensils', 'Extras (Tea / Paan / Counters)'];
-const SUPPORT_PHONE = ''; // the app maker's WhatsApp for "Report a problem"; empty = the user picks the contact
+const SUPPORT_PHONE = '919699791068'; // the app maker's WhatsApp for "Report a problem"; empty = the user picks the contact
 const DISP = ICATS[5], STAFF_LEAD = 'Staff lead', BIZ_FALLBACK = 'Catering & Events'; // printed only when Settings has no business name
 // Category names before the vendor-bucket upgrade, so old recipes and backups keep working.
 const OLD_CAT = { Produce: ICATS[0], Spices: ICATS[1], Grocery: ICATS[2], Dairy: ICATS[3], Meat: ICATS[4], Disposables: ICATS[5] };
