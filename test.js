@@ -164,7 +164,8 @@ assert.equal(parseLink('#team=' + b64e(trep)), null, 'a team reply is not a team
 
 // Dish library: every recipe parses, has a known category, no ingredient twice; every package dish exists.
 const all = [...SAMPLE, ...LIB.dishes];
-assert.ok(LIB.dishes.length > 150);
+assert.ok(LIB.dishes.length > 300);
+assert.equal(new Set(all.map(d => d.name.toLowerCase())).size, all.length, 'unique dish names');
 assert.equal(new Set(all.map(d => d.id)).size, all.length, 'unique dish ids');
 for (const d of LIB.dishes) {
   assert.ok(CATS.includes(d.cat), d.name + ' category');
