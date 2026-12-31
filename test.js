@@ -250,3 +250,21 @@ console.log('all tests passed');
   assert.equal(rc.missing, 3); assert.deepEqual(o.washBy, { by: 'Akka', at: '22:10' });
 }
 console.log('wash tests passed');
+{ // After the event: left-overs lower the recipes on the menu; too-high amounts per guest are flagged
+  const { tooHigh, leftFix, applyLeftFix } = require('./app.js');
+  assert.ok(tooHigh({ q: 2113, b: 'pcs' }, 600) && !tooHigh({ q: 300, b: 'pcs' }, 500) && !tooHigh({ q: 900, b: 'g' }, 0));
+  const d = structuredClone(SAMPLE), o = { guests: 100, items: [{ dishId: d[0].id, qty: 100 }] };
+  const ing0 = d[0].ings[0], l = compute(o, d).total.find(x => x.name === ing0.name);
+  const fx = leftFix([l], { [l.name.toLowerCase() + '|' + l.b]: l.q / 4 });
+  assert.equal(fx.length, 1); assert.ok(Math.abs(fx[0].f - 0.75) < 1e-9);
+  const before = ing0.qty; assert.ok(applyLeftFix(d, o.items, ing0.name, fx[0].f) >= 1);
+  assert.equal(d[0].ings[0].qty, +(before * 0.75).toFixed(3));
+  assert.deepEqual(leftFix([l], {}), [], 'nothing written, nothing to fix');
+}
+console.log('left-over tests passed');
+{ // Share recipe link round trip; a broken dish in a link is refused
+  const d = SAMPLE[0], l = parseLink('Recipe ... #dish=' + b64e({ t: 'd', id: d.id, by: 'X', dish: d }));
+  assert.equal(l.t, 'd'); assert.equal(l.dish.ings.length, d.ings.length);
+  assert.equal(parseLink('#dish=' + b64e({ t: 'd', id: 'a', dish: { id: 'a', name: 'Bad', baseQty: 0, ings: [] } })), null);
+}
+console.log('share tests passed');
