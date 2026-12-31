@@ -235,3 +235,18 @@ console.log('all tests passed');
   assert.equal(syncMerge({ ...L, editAt: 50 }, C).orders.find(o => o.id === 'a').v, 'laptop', 'laptop edited last');
   console.log('sync tests passed');
 }
+{ // Washer link: request -> washer fills counts -> reply fills the Back column; cook's own items stay out of the return check
+  const { washRequest, washReply, applyWash } = require('./app.js');
+  const o = { id: 'w1', event: 'Wash test', guests: 100, items: [{ dishId: SAMPLE[0].id, qty: 100 }], eqCook: { 'serving ladle': true } };
+  const eqs = compute(o, SAMPLE).equip, rows = reconcile(eqs, {}).rows;
+  assert.ok(eqs.find(e => e.key === 'serving ladle').cook && !rows.some(r => r.key === 'serving ladle'), 'cook brings it: not in the return check');
+  const req = parseLink('#wash=' + b64e(washRequest(o, rows, 'Biz', '9876543210')));
+  assert.equal(req.t, 'w'); assert.equal(req.items.length, rows.length);
+  const pi = req.items.findIndex(x => x[0] === 'plates'), counts = req.items.map((x, i) => i === pi ? String(x[2] - 3) : i === (pi ? 0 : 1) ? '' : String(x[2])); // 3 plates missing, one item not counted
+  const rep = parseLink('Count ... #back=' + b64e(washReply(req, 'Akka', counts)));
+  assert.equal(rep.t, 'wr'); assert.equal(rep.items.length, rows.length - 1, 'blank counts are skipped');
+  applyWash(o, rep, '22:10');
+  const rc = reconcile(compute(o, SAMPLE).equip, o.recon);
+  assert.equal(rc.missing, 3); assert.deepEqual(o.washBy, { by: 'Akka', at: '22:10' });
+}
+console.log('wash tests passed');

@@ -141,13 +141,13 @@ function equipmentList(parts, order = {}) {
     const name = String(a.itemName || '').trim(), k = name.toLowerCase();
     if (name && !m.has(k)) m.set(k, { key: k, itemName: name, category: EQUIP_TYPES.includes(a.category) ? a.category : 'utensil', need: 0, backup: 0, notes: '', extra: true });
   }
-  return [...m.values()].map(x => { const adj = Math.round(+order.eqAdj?.[x.key] || 0); return { ...x, auto: x.need + x.backup, adj, total: Math.max(0, x.need + x.backup + adj) }; })
+  return [...m.values()].map(x => { const adj = Math.round(+order.eqAdj?.[x.key] || 0); return { ...x, auto: x.need + x.backup, adj, total: Math.max(0, x.need + x.backup + adj), cook: !!order.eqCook?.[x.key] }; })
     .sort((a, b) => EQUIP_TYPES.indexOf(a.category) - EQUIP_TYPES.indexOf(b.category) || a.itemName.localeCompare(b.itemName));
 }
-// Returnable items (not disposables): dispatched vs returned. Dispatched defaults to the planned total.
+// Returnable items (not disposables, not what the cook brings and takes home): dispatched vs returned. Dispatched defaults to the planned total.
 function reconcile(equip, recon = {}) {
   const num = v => (v === '' || v == null ? null : Math.max(0, +v || 0));
-  const rows = equip.filter(e => e.category !== 'disposable').map(e => {
+  const rows = equip.filter(e => e.category !== 'disposable' && !e.cook).map(e => {
     const r = recon[e.key] || {}, out = num(r.out) ?? e.total, back = num(r.back), cost = num(r.cost) || 0;
     const missingQty = back == null ? 0 : Math.max(0, out - back);
     return { ...e, out, back, missingQty, cost, loss: missingQty * cost };
@@ -284,13 +284,13 @@ function quoteRequest(order, msg, biz, myPhone) {
     items: msg.items.map(i => [i.n, i.code, +i.q.toFixed(3), i.b]) };
 }
 // Reads a quote/team link or its reply (or a whole pasted WhatsApp message containing one). Returns null if there is none.
-const LINK_T = { quote: 'q', reply: 'r', team: 't', crew: 'tr' };
+const LINK_T = { quote: 'q', reply: 'r', team: 't', crew: 'tr', wash: 'w', back: 'wr' };
 function parseLink(text) {
-  const m = String(text || '').match(/#(quote|reply|team|crew)=([\w-]+)/); if (!m) return null;
+  const m = String(text || '').match(/#(quote|reply|team|crew|wash|back)=([\w-]+)/); if (!m) return null;
   let d; try { d = b64d(m[2]); } catch { return null; }
   const t = LINK_T[m[1]];
   if (!d || d.t !== t || typeof d.id !== 'string') return null;
-  const ok = t === 'q' || t === 'r' ? typeof d.key === 'string' && Array.isArray(d.items) : t === 't' ? Array.isArray(d.roles) : Array.isArray(d.people);
+  const ok = t === 'q' || t === 'r' ? typeof d.key === 'string' && Array.isArray(d.items) : t === 'w' || t === 'wr' ? Array.isArray(d.items) : t === 't' ? Array.isArray(d.roles) : Array.isArray(d.people);
   return ok ? d : null;
 }
 /* ---- Team link: the head waiter fills in who is coming (name + number per role) and sends it back ---- */
@@ -314,6 +314,17 @@ function applyTeam(order, staff, rep, at = '', newId = () => Math.random().toStr
   });
   order.team = { by: String(rep.by || ''), at, members };
   return added;
+}
+/* ---- Washer link: after washing, the washer writes how many of each utensil came back; it fills the Return check ---- */
+function washRequest(order, rows, biz, myPhone) {
+  return { t: 'w', id: order.id, ev: order.event || '', date: order.date || '', biz: biz || '', ph: waPhone(myPhone), items: rows.map(r => [r.key, r.itemName, r.out]) };
+}
+function washReply(req, by, counts) {
+  return { t: 'wr', id: req.id, by: String(by || '').slice(0, 60), items: req.items.map(([k, n], i) => [k, n, counts[i]]).filter(x => x[2] !== '' && x[2] != null && +x[2] >= 0) };
+}
+function applyWash(order, rep, at = '') {
+  for (const [k, , back] of rep.items) if (typeof k === 'string' && +back >= 0) ((order.recon ||= {})[k] ||= {}).back = String(Math.round(+back));
+  order.washBy = { by: String(rep.by || ''), at };
 }
 function quoteReply(req, vendor, rows, phone = '') {
   return { t: 'r', id: req.id, key: req.key, by: String(vendor || '').slice(0, 60), ph: String(phone || '').replace(/[^\d+]/g, '').slice(0, 16), items: rows.map(r => [r.n, r.b, Math.max(0, +r.rate || 0), STATUSES.includes(r.st) ? r.st : 'matched', String(r.note || '').slice(0, 120)]) };
@@ -411,7 +422,7 @@ function syncMerge(L, C) {
     dishes: list('dishes'), orders: list('orders'), staff: list('staff'), vendorList: list('vendorList'), gone: [...gone], libV: Math.max(+L.libV || 0, +C.libV || 0) };
 }
 
-if (typeof module !== 'undefined') module.exports = { syncMerge, toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, b64e, teamRequest, teamReply, applyTeam, ICATS, SAMPLE, CATS, LIB, packageItems, payPlan, moneyReport, TRIP };
+if (typeof module !== 'undefined') module.exports = { syncMerge, toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, b64e, teamRequest, teamReply, applyTeam, washRequest, washReply, applyWash, ICATS, SAMPLE, CATS, LIB, packageItems, payPlan, moneyReport, TRIP };
 
 /* ---------------- UI ---------------- */
 const KEY = 'caterprep.v1';
@@ -583,8 +594,9 @@ function renderEquip() {
   $('#equipPill').textContent = equip.length ? `${equip.reduce((s, e) => s + e.total, 0)} pcs · ${equip.length} items` : 'From recipes';
   $('#equipPdf').disabled = !equip.length;
   const k = e => esc(e.key);
-  const info = e => [e.extra ? 'Added for this order' : e.adj ? `Recipes say ${e.auto}, changed ${e.adj > 0 ? '+' : ''}${e.adj}` : e.backup ? `${e.need} + ${e.backup} backup` : '', esc(e.notes)].filter(Boolean).join(' · ');
-  const fix = e => e.extra ? `<button type="button" class="linkish" data-eqx="${k(e)}">Remove</button>` : e.adj ? `<button type="button" class="linkish" data-eqr="${k(e)}">Back to ${e.auto}</button>` : '';
+  const info = e => [e.cook ? '👨‍🍳 Cook brings it (not in the return check)' : '', e.extra ? 'Added for this order' : e.adj ? `Recipes say ${e.auto}, changed ${e.adj > 0 ? '+' : ''}${e.adj}` : e.backup ? `${e.need} + ${e.backup} backup` : '', esc(e.notes)].filter(Boolean).join(' · ');
+  const fix = e => (e.extra ? `<button type="button" class="linkish" data-eqx="${k(e)}">Remove</button>` : e.adj ? `<button type="button" class="linkish" data-eqr="${k(e)}">Back to ${e.auto}</button>` : '')
+    + (e.category === 'disposable' ? '' : ` <button type="button" class="linkish" data-eqc="${k(e)}">${e.cook ? 'We take it' : 'Cook brings it'}</button>`);
   $('#equipBody').innerHTML = (equipAll.length
     ? `<div class="ops">${EQUIP_TYPES.filter(ty => equipAll.some(e => e.category === ty)).map(ty => `<div class="res-group"><p class="cat">${EQ_LABEL[ty]}</p><ul class="lines">${equipAll.filter(e => e.category === ty)
       .map(e => `<li class="${e.total ? '' : 'have'}"><div class="ln"><span>${esc(e.itemName)}</span><i></i><span class="eqstep"><button type="button" class="btn-ghost sm" data-eqd="-1" data-k="${k(e)}" aria-label="One less ${esc(e.itemName)}">−</button><b>${e.total}</b><button type="button" class="btn-ghost sm" data-eqd="1" data-k="${k(e)}" aria-label="One more ${esc(e.itemName)}">+</button></span></div>${info(e) || fix(e) ? `<small>${info(e)} ${fix(e)}</small>` : ''}</li>`).join('')}</ul></div>`).join('')}</div>`
@@ -597,12 +609,12 @@ function renderRecon(rows) {
   $('#reconSum').textContent = rc.missing ? `· ${rc.missing} missing${rc.loss ? ` · ${rupees(rc.loss)}` : ''}` : '';
   const miss = r => `${r.missingQty ? `${r.missingQty} missing` : r.back == null ? '' : '✓ all back'}${r.loss ? ` · ${rupees(r.loss)}` : ''}`;
   if (!rows) { rc.rows.forEach(r => { const el = document.querySelector(`#reconRows [data-k="${CSS.escape(r.key)}"] b`); if (el) { el.textContent = miss(r); el.className = r.missingQty ? 'miss' : ''; } }); return; }
-  const v = (k, f) => esc(S.cur.recon?.[k]?.[f] ?? '');
-  $('#reconRows').innerHTML = rc.rows.length ? '<div class="rrow rhead"><span>Item</span><span>Sent</span><span>Back</span><span>₹ / pc</span><span>Result</span></div>' + rc.rows.map(r => `<div class="rrow" data-k="${esc(r.key)}"><span>${esc(r.itemName)}</span>
+  const v = (k, f) => esc(S.cur.recon?.[k]?.[f] ?? ''), w = S.cur.washBy;
+  $('#reconRows').innerHTML = (w ? `<p class="small">✓ Counted by ${esc(w.by || 'washer')}${w.at ? ` at ${esc(w.at)}` : ''}</p>` : '') + (rc.rows.length ? '<div class="rrow rhead"><span>Item</span><span>Sent</span><span>Back</span><span>₹ / pc</span><span>Result</span></div>' + rc.rows.map(r => `<div class="rrow" data-k="${esc(r.key)}"><span>${esc(r.itemName)}</span>
     <input type="number" min="0" step="1" inputmode="numeric" data-r="out" value="${v(r.key, 'out')}" placeholder="${r.total}" aria-label="${esc(r.itemName)} sent">
     <input type="number" min="0" step="1" inputmode="numeric" data-r="back" value="${v(r.key, 'back')}" placeholder="—" aria-label="${esc(r.itemName)} returned">
     <input type="number" min="0" step="any" inputmode="decimal" data-r="cost" value="${v(r.key, 'cost')}" placeholder="0" aria-label="${esc(r.itemName)} replacement cost per piece">
-    <b class="${r.missingQty ? 'miss' : ''}">${miss(r)}</b></div>`).join('') : '<p class="muted small">No returnable utensils on this menu.</p>';
+    <b class="${r.missingQty ? 'miss' : ''}">${miss(r)}</b></div>`).join('') : '<p class="muted small">No returnable utensils on this menu.</p>');
 }
 // Plates to divide the cost by: the guest count, else the biggest plate dish.
 const costPlates = parts => +S.cur.guests || Math.max(0, ...parts.filter(p => p.dish.unit === 'plates').map(p => p.qty));
@@ -844,7 +856,7 @@ function buildEquipPdf() {
   const { doc, table, section, SAND } = P;
   section('Checklist: pack, tick when sent, count when back', 70);
   doc.autoTable({ ...table, startY: 75, head: [['Item', 'Type', 'Need', 'Backup', 'Total', 'Sent', 'Back', 'Notes']],
-    body: equip.map(e => [e.itemName, EQ_LABEL[e.category], e.need, e.backup || '-', e.total, '', e.category === 'disposable' ? '-' : '', [e.extra ? 'Added for this order' : e.adj ? `${e.adj > 0 ? '+' : ''}${e.adj} for this order` : '', e.notes].filter(Boolean).join('; ')]),
+    body: equip.map(e => [e.itemName, EQ_LABEL[e.category], e.need, e.backup || '-', e.total, '', e.category === 'disposable' ? '-' : '', [e.cook ? 'Cook brings it' : '', e.extra ? 'Added for this order' : e.adj ? `${e.adj > 0 ? '+' : ''}${e.adj} for this order` : '', e.notes].filter(Boolean).join('; ')]),
     columnStyles: { 1: { textColor: SAND }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right', fontStyle: 'bold' }, 5: { cellWidth: 14 }, 6: { cellWidth: 14 }, 7: { textColor: SAND, fontStyle: 'italic' } } });
   return pdfFinish(doc);
 }
@@ -1112,13 +1124,20 @@ function applyReplyText(text, auto = false) {
   const ask = m => auto || confirm(m), tell = m => (auto ? toast(m) : alert(m));
   const rep = parseLink(text);
   if (auto && !rep) return false;
-  if (!rep || (rep.t !== 'r' && rep.t !== 'tr')) return alert('No reply link found. Paste the whole WhatsApp message from the vendor or head waiter.');
+  if (!rep || !['r', 'tr', 'wr'].includes(rep.t)) return alert('No reply link found. Paste the whole WhatsApp message from the vendor, head waiter or washer.');
   let targets = [S.cur, ...S.orders].filter(x => x.id === rep.id);
   // e.g. the request was sent from another device, or the order was started again with "New"
   if (!targets.length) {
     if (auto) return false;
     if (!confirm(`The event this reply was made for is not on this phone.\n\nAdd it to the order on screen ("${S.cur.event || 'Untitled'}") instead?`)) return;
     targets = [S.cur];
+  }
+  if (rep.t === 'wr') {
+    if (!ask(`Add the return count from ${rep.by || 'the washer'} to "${targets[0].event || 'event'}"?\n${rep.items.length} items. This fills the Back column of the Return check.`)) return;
+    const at = new Date().toTimeString().slice(0, 5);
+    targets.forEach(o => applyWash(o, rep, at)); save(); renderAll();
+    const miss = targets.includes(S.cur) ? reconcile(compute(S.cur, S.dishes).equip, S.cur.recon).missing : 0;
+    return tell(`✓ Return count from ${rep.by || 'washer'}: ${rep.items.length} items${miss ? ` · ⚠ ${miss} missing` : ''}.${targets.includes(S.cur) ? '' : ' Open the order from Saved to see it.'}`);
   }
   if (rep.t === 'tr') {
     if (!ask(`Add the team from ${rep.by || 'the head waiter'} to "${targets[0].event || 'event'}"?\n${rep.people.length} people. This replaces any earlier team list for this event.`)) return;
@@ -1304,6 +1323,32 @@ function renderTeamForm(req) {
   };
 }
 
+/* ---- washer's return count (opened from a #wash= link) ---- */
+function renderWashForm(req) {
+  document.body.classList.add('vendor-mode');
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.id === 'tab-vendor'));
+  $('#actionbar').hidden = true;
+  $('#tab-vendor').innerHTML = `<div class="page-head"><div><p class="eyebrow">${esc(t('Return count'))}</p><h1>${esc(req.biz || 'Caterer')}</h1>
+    <p class="muted small">${esc(req.ev || 'Event')} · ${esc(fmtDate(req.date))}</p></div></div>
+    <div class="card"><label>${esc(t('Your name'))}<input id="wBy" autocomplete="name"></label>
+    <p class="muted small mt">After washing, count each item and write how many came back.</p>
+    <div class="rrow w3 rhead"><span>Item</span><span>Sent</span><span>Back</span></div>
+    ${req.items.map(([, n, out], i) => `<div class="rrow w3"><span>${esc(n)}</span><span>${+out || 0}</span><input type="number" min="0" step="1" inputmode="numeric" data-w="${i}" aria-label="${esc(n)} came back"></div>`).join('')}
+    <button id="wSend" type="button" class="btn-cta mt">${esc(t('Send count on WhatsApp'))}</button></div>`;
+  $('#wSend').onclick = () => {
+    const by = $('#wBy').value.trim();
+    if (!by) { $('#wBy').focus(); return alert('Please enter your name.'); }
+    const counts = req.items.map((_, i) => document.querySelector(`[data-w="${i}"]`).value.trim());
+    if (counts.some(c => c === '') && !confirm('Some items have no count. Send anyway?')) return;
+    const rep = washReply(req, by, counts), hash = `#back=${b64e(rep)}`;
+    inboxPost(req, hash);
+    const lines = [`*RETURN COUNT - ${by}*`, `For: ${req.biz || 'Caterer'} · ${req.ev || 'Event'} · ${fmtDate(req.date)}`, ''];
+    req.items.forEach(([, n, out], i) => { if (counts[i] !== '') lines.push(`• ${n}: ${counts[i]} of ${+out || 0}${+counts[i] < +out ? ` (${+out - +counts[i]} missing)` : ''}`); });
+    lines.push('', 'Tap to add this count to the caterer\'s app:', location.origin + location.pathname + hash);
+    openWa(req.ph, lines.join('\n'));
+  };
+}
+
 /* ---- wire up ---- */
 function initUI() {
   load();
@@ -1314,7 +1359,7 @@ function initUI() {
     lang = e.target.value; try { localStorage.setItem('ak.lang', lang); } catch { /* language just won't be remembered */ }
     applyLang(); renderAll();
     const req = document.body.classList.contains('vendor-mode') && parseLink(linkHash);
-    if (req?.t === 'q') renderVendorQuote(req); else if (req?.t === 't') renderTeamForm(req);
+    if (req?.t === 'q') renderVendorQuote(req); else if (req?.t === 't') renderTeamForm(req); else if (req?.t === 'w') renderWashForm(req);
   });
   document.querySelectorAll('.tabs button[data-tab]').forEach(b => b.onclick = () => {
     document.querySelectorAll('.tabs button, .tab').forEach(x => x.classList.remove('active'));
@@ -1461,6 +1506,7 @@ function initUI() {
       adj[item.key] = Math.max(-item.auto, (adj[item.key] || 0) + +b.dataset.eqd); // never below 0 pieces
       if (!adj[item.key] && !item.extra) delete adj[item.key];
     } else if (b.dataset.eqr) delete adj[b.dataset.eqr];
+    else if (b.dataset.eqc) { const c = o.eqCook ||= {}; if (c[b.dataset.eqc]) delete c[b.dataset.eqc]; else c[b.dataset.eqc] = true; }
     else if (b.dataset.eqx) { o.eqAdd = (o.eqAdd || []).filter(a => a.itemName.trim().toLowerCase() !== b.dataset.eqx); delete adj[b.dataset.eqx]; }
     else return;
     eqDone();
@@ -1476,6 +1522,14 @@ function initUI() {
     eqDone(); $('#eqName').focus();
   });
   $('#equipPdf').onclick = () => { const doc = buildEquipPdf(); if (doc) doc.save(pdfName().replace(/^prep-/, 'equipment-')); };
+  $('#washLink').onclick = async () => {
+    const o = S.cur, rows = reconcile(compute(o, S.dishes).equip, o.recon).rows;
+    if (!rows.length) return alert('No returnable utensils on this menu.');
+    if (!waPhone(S.myPhone) && !confirm('Add your WhatsApp number in Settings so the count comes straight back to you.\n\nSend the link anyway?')) return;
+    const link = await shortLink(`#wash=${b64e(inboxAsk(o, washRequest(o, rows, S.biz, S.myPhone)))}`);
+    openWa('', [`*RETURN COUNT - ${String(S.biz || BIZ_FALLBACK).toUpperCase()}*`, `${o.event || 'Event'} · ${fmtDate(o.date)}`, `${rows.length} items to count`, '',
+      'After washing, open this link, write how many of each came back and tap Send:', link].join('\n'));
+  };
   $('#reconRows').addEventListener('input', e => {
     const f = e.target.dataset.r, k = e.target.closest('.rrow')?.dataset.k; if (!f || !k) return;
     ((S.cur.recon ||= {})[k] ||= {})[f] = e.target.value; save(); renderRecon(false);
@@ -1645,7 +1699,8 @@ function initUI() {
     const link = parseLink(h);
     if (link?.t === 'q') renderVendorQuote(link);
     else if (link?.t === 't') renderTeamForm(link);
-    else if (link?.t === 'r' || link?.t === 'tr') { history.replaceState(null, '', location.pathname); setTimeout(() => applyReplyText(h), 0); }
+    else if (link?.t === 'w') renderWashForm(link);
+    else if (['r', 'tr', 'wr'].includes(link?.t)) { history.replaceState(null, '', location.pathname); setTimeout(() => applyReplyText(h), 0); }
   };
   openLink();
   checkInbox(); setInterval(checkInbox, 20000);
