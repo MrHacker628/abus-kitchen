@@ -131,6 +131,10 @@ function equipmentList(parts, order = {}) {
   for (const p of parts) for (const e of p.dish.equipmentBom || []) add(e, Math.ceil((+e.qtyPerBase || 0) * p.qty / p.dish.baseQty - 1e-9));
   // Per event, not per dish: the menu display table, and a cap + gloves for every waiter.
   if (parts.length) add(eq('Golden table (menu)', 'utensil', 0, 0, 'Menu display'), 1);
+  // One chafing dish per menu item for the waiters to serve from; a plate, spoon and gravy bowl per guest.
+  if (parts.length) add(eq('Chafing dishes', 'utensil', 0, 0, 'One per menu item'), parts.length);
+  const g = parts.length ? Math.max(0, Math.round(+order.guests || 0)) : 0;
+  if (g) for (const n of ['Plates', 'Spoons', 'Gravy bowls (vati)']) add(eq(n, 'utensil', 0, 0, 'One per guest'), g);
   const plan = parts.length && staffPlan(order.guests, parts, order.pkgWaiters), waiters = plan ? crewCounts(plan, order.adjust).find(r => r[0] === 'Waiters')[1] : 0;
   if (waiters) { add(eq('Waiter caps', 'ppe', 0, 2), waiters); add(eq('Waiter gloves (pairs)', 'ppe', 0, 2), waiters); }
   for (const a of order.eqAdd || []) {
@@ -173,7 +177,7 @@ function staffPlan(guests, parts = [], minWaiters = 0) {
   return {
     staff: [['Head cook', 1], ['Cooks', up(200, 1)], ['Roti makers', has('Breads') ? up(250, 1) : 0], ['Waiters', Math.max(up(32, 6), Math.round(+minWaiters || 0))],
       ['Drinks counter', has('Drinks') ? up(300, 1) : 0], ['Frymen', up(250, 1)], ['Kitchen helpers', up(100, 2)], ['Washing (akkas)', up(200, 2)]],
-    logistics: [['Tempo trips', up(350, 1)], ['Chafing dishes', parts.length + 2]],
+    logistics: [['Tempo trips', up(350, 1)]], // chafing dishes are on the equipment list (one per menu item)
     sup, supplies: sup.map(([n, q, b]) => [n, b === 'pcs' ? q : fmt(q, b)]),
   };
 }

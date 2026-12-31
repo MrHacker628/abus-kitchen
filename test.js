@@ -26,7 +26,11 @@ assert.equal(prepWeight([]), '—');
 const four = [1, 2, 3, 4].map(() => ({ dish: { cat: 'Gravy', ings: [] } }));
 const plan = staffPlan(600, four);
 assert.deepEqual(Object.fromEntries(plan.staff), { 'Head cook': 1, Cooks: 3, 'Roti makers': 0, Waiters: 19, 'Drinks counter': 0, Frymen: 3, 'Kitchen helpers': 6, 'Washing (akkas)': 3 });
-assert.deepEqual(Object.fromEntries(plan.logistics), { 'Tempo trips': 2, 'Chafing dishes': 6 });
+assert.deepEqual(Object.fromEntries(plan.logistics), { 'Tempo trips': 2 });
+{ // per event: one chafing dish per menu item, a plate, spoon and gravy bowl per guest
+  const eqs = Object.fromEntries(compute({ guests: 600, items: SAMPLE.map(d => ({ dishId: d.id, qty: 600 })) }, SAMPLE).equip.map(e => [e.itemName, e.total]));
+  assert.equal(eqs['Chafing dishes'], SAMPLE.length); assert.equal(eqs.Plates, 600); assert.equal(eqs.Spoons, 600); assert.equal(eqs['Gravy bowls (vati)'], 600);
+}
 assert.deepEqual(Object.fromEntries(plan.supplies), { 'Plate & cup sets': 690, 'Drinking water': '900 L' });
 assert.equal(Object.fromEntries(staffPlan(40).staff).Waiters, 6, 'minimum 6 waiters');
 assert.equal(staffPlan(0, four), null);
