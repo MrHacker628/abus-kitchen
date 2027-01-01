@@ -531,3 +531,15 @@ input, select, textarea.paste { border-radius: 12px; }
 .tab.active > .card, .tab.active > .kpis, .tab.active > .dsec { animation: rise .6s cubic-bezier(.22, 1, .36, 1) both; }
 .tab.active > :nth-child(2) { animation-delay: .06s; } .tab.active > :nth-child(3) { animation-delay: .12s; }
 .tab.active > :nth-child(4) { animation-delay: .18s; } .tab.active > :nth-child(n+5) { animation-delay: .24s; }
+
+/* ---------- Lively touches: Goan tile pattern, tab icons, dish-section pictures, toast pop, friendlier empty screens ---------- */
+.top { background-color: var(--espresso); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' fill='none' stroke='%23C9A646' stroke-opacity='.13' stroke-width='1'%3E%3Cpath d='M22 2 42 22 22 42 2 22Z'/%3E%3Ccircle cx='22' cy='22' r='7'/%3E%3Cpath d='M22 15v14M15 22h14'/%3E%3Ccircle cx='0' cy='0' r='6'/%3E%3Ccircle cx='44' cy='0' r='6'/%3E%3Ccircle cx='0' cy='44' r='6'/%3E%3Ccircle cx='44' cy='44' r='6'/%3E%3C/svg%3E"); }
+.tabs button[data-tab] { display: inline-flex; align-items: center; gap: .4rem; }
+.tab-ic { width: 16px; height: 16px; opacity: .85; }
+@media (max-width: 600px) { .tab-ic { width: 14px; height: 14px; } .tabs button[data-tab] { gap: .3rem; } }
+.sec-ic { display: inline-grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 50%; background: var(--ivory); border: 1px solid var(--border); font-size: 1.15rem; line-height: 1; flex: none; }
+.toast { animation: toastPop .45s cubic-bezier(.22, 1, .36, 1) both; border: 1px solid rgba(201, 166, 70, .45); }
+@keyframes toastPop { from { opacity: 0; transform: translate(-50%, 14px) scale(.96); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+.empty { border-style: solid; border-color: var(--border); background: var(--ivory); padding: 1.6rem 1rem; }
+.empty::before { content: ""; display: block; width: 44px; height: 44px; margin: 0 auto .6rem; opacity: .8;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke='%237A5C0E' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M6 30a18 18 0 0 1 36 0zM3 34h42M24 12v0'/%3E%3Ccircle cx='24' cy='10' r='2'/%3E%3Cpath d='M14 40h20'/%3E%3C/svg%3E") center / contain no-repeat; }

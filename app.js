@@ -599,6 +599,7 @@ function fillDishPick() {
   }).join('') || `<option value="">${esc(t('No dish found'))}</option>`);
 }
 const catCls = c => `b${Math.max(0, CATS.indexOf(c)) % 5}`;
+const CAT_IC = { 'Rice/Biryani': '🍛', Gravy: '🍲', Starter: '🍢', Dessert: '🍮', 'Goan Special': '🦐', 'Veg Rice': '🍚', 'Veg Gravy': '🥘', 'Veg Starter': '🥗', Breads: '🫓', 'Salad & Raita': '🥒', Drinks: '🥤', 'Live Counter': '🔥', Paan: '🌿' };
 const dot = c => `<span class="dot ${catCls(c)}" aria-hidden="true"></span>`;
 const badge = c => `<span class="badge ${catCls(c)}"><span class="dot" aria-hidden="true"></span>${esc(c)}</span>`;
 function renderOps() {
@@ -719,16 +720,25 @@ function renderCost(rows = true) {
     <span class="pin">₹<input type="number" min="0" step="any" inputmode="decimal" data-pk="${esc(priceKey(l))}" value="${S.prices[priceKey(l)] || ''}" aria-label="${esc(l.name)} price per ${PRICE_UNIT[l.b] || l.b}">/${PRICE_UNIT[l.b] || l.b}</span></div>`).join('')
     || '<p class="muted small">Add dishes to list their ingredients here.</p>';
 }
+// Numbers roll from the old value to the new one (skipped when the phone asks for less motion).
+function countUp(el, to) {
+  const from = +el.textContent || 0; cancelAnimationFrame(el._raf);
+  if (from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = to; return; }
+  const t0 = performance.now(), dec = Number.isInteger(to) ? 0 : 2;
+  const step = now => { const k = Math.min(1, (now - t0) / 600), v = from + (to - from) * (1 - (1 - k) ** 3);
+    el.textContent = k < 1 ? +v.toFixed(dec) : to; if (k < 1) el._raf = requestAnimationFrame(step); };
+  el._raf = requestAnimationFrame(step);
+}
 function renderResults() {
   renderOps();
   renderCost();
   const { parts, total } = compute(S.cur, S.dishes);
   const plates = costPlates(parts) || 0;
   const kg =parts.filter(p => p.dish.unit === 'kg').reduce((s, p) => s + p.qty, 0);
-  $('#kPlates').textContent = +plates.toFixed(2);
+  countUp($('#kPlates'), +plates.toFixed(2));
   $('#kKg').textContent = `+ ${+kg.toFixed(2)} kg by weight`;
-  $('#kDishes').textContent = parts.length;
-  $('#kIngs').textContent = total.length;
+  countUp($('#kDishes'), parts.length);
+  countUp($('#kIngs'), total.length);
   $('#kReady').textContent = parts.length ? 'Ready' : '—';
   $('#kReadySub').textContent = parts.length ? 'PDF & WhatsApp enabled' : 'add a dish to begin';
   $('#menuPill').textContent = parts.length ? `Prep ${prepWeight(total)} · ${total.length} items` : 'No dishes yet';
@@ -788,7 +798,7 @@ function renderDishes() {
     <button data-act="del" data-id="${esc(d.id)}" class="btn-ghost btn-danger sm">${esc(t('Delete'))}</button></div></div>`;
   $('#dishList').innerHTML = [...new Set([...CATS, ...list.map(d => d.cat)])].map(c => {
     const ds = list.filter(d => d.cat === c).sort((a, b) => a.name.localeCompare(b.name));
-    return ds.length ? `<details class="dsec" data-sec="${esc(c)}"${q || openSec.has(c) ? ' open' : ''}><summary>${dot(c)}${esc(c)}<span class="pill">${ds.length}</span></summary><div class="cards">${ds.map(card).join('')}</div></details>` : '';
+    return ds.length ? `<details class="dsec" data-sec="${esc(c)}"${q || openSec.has(c) ? ' open' : ''}><summary><span class="sec-ic" aria-hidden="true">${CAT_IC[c] || '🍽️'}</span>${esc(c)}<span class="pill">${ds.length}</span></summary><div class="cards">${ds.map(card).join('')}</div></details>` : '';
   }).join('')
     || (q ? '<div class="empty"><b>No match</b>Try another dish, ingredient or item code.</div>' : '<div class="empty"><b>No dishes yet</b>Tap “+ Add New Dish” to create your first recipe.</div>');
   renderMenu();
@@ -1752,7 +1762,7 @@ function initUI() {
     if (S.gone?.includes(S.cur.id)) S.cur.id = uid(); // this order was deleted earlier: save it as a new one, or sync would drop it again
     const i =S.orders.findIndex(o => o.id === S.cur.id), copy = structuredClone(S.cur);
     i >= 0 ? (S.orders[i] = copy) : S.orders.unshift(copy);
-    save(); renderOrders(); alert('Order saved.');
+    save(); renderOrders(); toast('✓ Order saved');
   };
   $('#newOrder').onclick = () => { if (confirm('Start a new order? Unsaved changes to this one will be lost.')) { S.cur = blankOrder(); save(); renderOrder(); } };
 
