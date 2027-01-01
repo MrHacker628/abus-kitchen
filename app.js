@@ -401,15 +401,35 @@ function costing(total, prices = {}, { staff = 0, other = 0, profit = 0, plates 
 }
 const rupees = n => '₹' + Math.round(n).toLocaleString('en-IN');
 
+// Plates a dish gets when it follows the guest count. Veg dishes feed the veg guests, non-veg mains the rest, everything else all guests.
+// it.share comes from a package (veg mains 0.1, starters 0.5); a dish added by hand has none.
+const VEG_CATS = ['Veg Rice', 'Veg Gravy', 'Veg Starter'], NONVEG_CATS = ['Rice/Biryani', 'Gravy', 'Starter'];
+function autoQty(it, o, dishes) {
+  const d = dishes.find(x => x.id === it.dishId); if (!d || d.unit !== 'plates') return null;
+  const g = Math.max(0, Math.round(+o.guests || 0)), v = Math.min(g, Math.max(0, Math.round(+o.veg || 0)));
+  let share = it.share ?? 1;
+  if (v && VEG_CATS.includes(d.cat) && share === 0.1) share = 1; // 0.1 was the guess for veg guests: the real count replaces it
+  // 3 or more starters of one kind added by hand: each is half a portion, as in the packages
+  if (it.share == null && /Starter/.test(d.cat) && o.items.filter(x => !x.share && dishes.find(y => y.id === x.dishId)?.cat === d.cat).length >= 3) share = 0.5;
+  const base = v && VEG_CATS.includes(d.cat) ? v : v && NONVEG_CATS.includes(d.cat) ? g - v : g;
+  return Math.max(1, Math.round(base * share));
+}
+// After guests, veg guests or the dish list changed: dishes still on their automatic number (as of prev) get the new one.
+function reflow(o, prev, dishes) {
+  o.items.forEach(it => { const was = prev.items.includes(it) ? autoQty(it, prev, dishes) : null, now = autoQty(it, o, dishes);
+    if (now != null && +o.guests && (!+prev.guests || !prev.items.includes(it) || +it.qty === was)) it.qty = now; });
+}
 // A ready package as order lines: each dish gets its share of the guests (veg mains 10%, etc.).
-function packageItems(pkg, guests, dishes) {
+function packageItems(pkg, guests, dishes, veg = 0) {
   const g = Math.max(1, Math.round(+guests || 0));
   const has = id => dishes.some(d => d.id === id);
-  return pkg.items.map(([id, share, alts = [id]]) => {
-    const ok = alts.filter(has), it = { dishId: ok[0], qty: Math.max(1, Math.round(g * share)) };
+  const items = pkg.items.map(([id, share, alts = [id]]) => {
+    const ok = alts.filter(has), it = { dishId: ok[0], share };
     if (ok.length > 1) it.alts = ok; // client picks one of these (A / B on the menu card)
     return it;
   }).filter(it => it.dishId);
+  items.forEach(it => { it.qty = autoQty(it, { guests: g, veg, items }, dishes) ?? Math.max(1, Math.round(g * it.share)); });
+  return items;
 }
 // Client bill: agreed rate x guests. Booking amount holds the date (default Rs 10,000), the client pays up to
 // prePct % (default 90) a month before the event, and the rest after the event.
@@ -462,7 +482,7 @@ function syncMerge(L, C) {
     dishes: list('dishes'), orders: list('orders'), staff: list('staff'), vendorList: list('vendorList'), gone: [...gone], libV: Math.max(+L.libV || 0, +C.libV || 0) };
 }
 
-if (typeof module !== 'undefined') module.exports = { syncMerge, toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, b64e, teamRequest, teamReply, applyTeam, tooHigh, leftFix, applyLeftFix, menuNames, matchMenu, washRequest, washReply, applyWash, ICATS, SAMPLE, CATS, LIB, packageItems, payPlan, moneyReport, TRIP };
+if (typeof module !== 'undefined') module.exports = { syncMerge, toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, b64e, teamRequest, teamReply, applyTeam, tooHigh, leftFix, applyLeftFix, menuNames, matchMenu, washRequest, washReply, applyWash, ICATS, SAMPLE, CATS, LIB, packageItems, autoQty, reflow, payPlan, moneyReport, TRIP };
 
 /* ---------------- UI ---------------- */
 const KEY = 'caterprep.v1';
@@ -503,9 +523,10 @@ function migrate() {
     S.libV = LIB.version;
   }
 }
+const freshState = () => ({ biz: '', simple: true, dishes: structuredClone(SAMPLE), orders: [], cur: blankOrder() });
 function load() {
   try { S = storageAdapter.load(); } catch { S = null; }
-  if (!S || !Array.isArray(S.dishes)) S = { biz: '', simple: true, dishes: structuredClone(SAMPLE), orders: [], cur: blankOrder() };
+  if (!S || !Array.isArray(S.dishes)) S = freshState();
   migrate();
 }
 function save() {
@@ -537,11 +558,9 @@ function renderOrder() {
   const o = S.cur;
   FIELDS.forEach(([sel, k]) => { $(sel).value = o[k] || ''; });
   $('#oGuests').value = o.guests || '';
-  const cats = [...new Set([...CATS, ...S.dishes.map(d => d.cat)])];
-  setOpts($('#dishPick'), cats.map(c => {
-    const ds = S.dishes.filter(d => d.cat === c).sort((a, b) => a.name.localeCompare(b.name));
-    return ds.length ? `<optgroup label="${esc(c)}">${ds.map(d => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('')}</optgroup>` : '';
-  }).join(''));
+  $('#oVeg').value = o.veg || '';
+  $('#vegNote').textContent = +o.veg && +o.guests ? `${Math.max(0, o.guests - o.veg)} non-veg · ${o.veg} veg` : '';
+  fillDishPick();
   setOpts($('#pkgPick'), '<option value="">Choose a ready package…</option>' + LIB.packages.map(p => `<option value="${p.id}">${esc(p.name)}: ${esc(p.note)} (${p.items.length} dishes)</option>`).join(''));
   renderPay();
   $('#items').innerHTML = o.items.map((it, i) => {
@@ -569,6 +588,15 @@ function renderOrder() {
   renderResults();
 }
 
+// Dish picker, narrowed by the search box (every typed word must be in the name or category).
+function fillDishPick() {
+  const words = $('#dishFind').value.toLowerCase().split(/\s+/).filter(Boolean), hit = d => words.every(w => `${d.name} ${d.cat}`.toLowerCase().includes(w));
+  const cats = [...new Set([...CATS, ...S.dishes.map(d => d.cat)])];
+  setOpts($('#dishPick'), cats.map(c => {
+    const ds = S.dishes.filter(d => d.cat === c && hit(d)).sort((a, b) => a.name.localeCompare(b.name));
+    return ds.length ? `<optgroup label="${esc(c)}">${ds.map(d => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('')}</optgroup>` : '';
+  }).join('') || `<option value="">${esc(t('No dish found'))}</option>`);
+}
 const catCls = c => `b${Math.max(0, CATS.indexOf(c)) % 5}`;
 const dot = c => `<span class="dot ${catCls(c)}" aria-hidden="true"></span>`;
 const badge = c => `<span class="badge ${catCls(c)}"><span class="dot" aria-hidden="true"></span>${esc(c)}</span>`;
@@ -1246,6 +1274,9 @@ function toast(msg) {
    Free on Firebase's Spark plan. The rules in firestore.rules let only the signed-in owner read or write their record. ---- */
 const AUTH_KEY = 'caterprep.auth', FS_USERS = 'https://firestore.googleapis.com/v1/projects/abus-kitchen-bd56d/databases/(default)/documents/users/';
 let auth = null; try { auth = JSON.parse(localStorage.getItem(AUTH_KEY)); } catch {}
+// Which account the data on this phone belongs to, so logging in with another email never mixes (or uploads) the two.
+const OWNER_KEY = 'caterprep.owner';
+if (auth && !localStorage.getItem(OWNER_KEY)) localStorage.setItem(OWNER_KEY, JSON.stringify({ uid: auth.uid, email: auth.email }));
 const keepAuth = () => auth ? localStorage.setItem(AUTH_KEY, JSON.stringify(auth)) : localStorage.removeItem(AUTH_KEY);
 const AUTH_MSG = { EMAIL_EXISTS: 'This email already has an account. Tap Log in instead.', INVALID_LOGIN_CREDENTIALS: 'Wrong email or password.', INVALID_PASSWORD: 'Wrong email or password.',
   EMAIL_NOT_FOUND: 'No account with this email. Tap Create account.', INVALID_EMAIL: 'That email address is not valid.', MISSING_PASSWORD: 'Type a password.',
@@ -1266,6 +1297,13 @@ async function signIn(create) {
   const email = $('#authEmail').value.trim(), password = $('#authPass').value;
   try {
     const j = await authCall(`https://identitytoolkit.googleapis.com/v1/accounts:${create ? 'signUp' : 'signInWithPassword'}?key=${FB_KEY}`, { email, password, returnSecureToken: true });
+    let owner = null; try { owner = JSON.parse(localStorage.getItem(OWNER_KEY)); } catch {}
+    if (owner ? owner.uid !== j.localId : S.syncAt) { // no owner saved + synced before = data of a login from before this check
+      const unsynced = (S.editAt || 0) > (S.syncAt || 0);
+      if (!confirm(`This phone has the orders, dishes and contacts of ${owner?.email || 'your earlier login'}. They stay safe in that account${unsynced ? ', except changes not synced yet (tap Cancel and Export a backup first)' : ''}.\n\nClear them from this phone and open ${j.email}?`)) return;
+      S = freshState(); migrate(); storageAdapter.save(S); renderAll();
+    }
+    localStorage.setItem(OWNER_KEY, JSON.stringify({ uid: j.localId, email: j.email }));
     auth = { uid: j.localId, email: j.email, refresh: j.refreshToken, id: j.idToken, exp: Date.now() + j.expiresIn * 1000 }; keepAuth();
     $('#authPass').value = ''; S.syncAt = 0; await cloudSync(true);
   } catch (e) { syncNote(e.message, true); }
@@ -1472,15 +1510,10 @@ function initUI() {
   });
   FIELDS.forEach(([sel, k]) => $(sel).addEventListener('input', e => { S.cur[k] = e.target.value; save(); }));
   // Guest count drives every plate-based dish that still follows it (manual per-dish changes are kept).
-  $('#oGuests').addEventListener('input', e => {
-    const n = Math.max(0, Math.round(+e.target.value || 0)), o = S.cur;
-    o.guests = n || '';
-    if (n) {
-      o.items.forEach(it => { const d = dishById(it.dishId); if (d?.unit === 'plates' && (!o.lastGuests || +it.qty === o.lastGuests)) it.qty = n; });
-      o.lastGuests = n;
-    }
-    save(); renderOrder();
-  });
+  // prev = the numbers the dishes were last set for (lastGuests survives clearing the box while typing).
+  const guestsNow = (o, f) => { const prev = { guests: o.lastGuests, veg: o.lastVeg, items: [...o.items] }; f(); if (+o.guests) { reflow(o, prev, S.dishes); o.lastGuests = +o.guests; o.lastVeg = +o.veg || 0; } save(); renderOrder(); };
+  $('#oGuests').addEventListener('input', e => guestsNow(S.cur, () => { S.cur.guests = Math.max(0, Math.round(+e.target.value || 0)) || ''; }));
+  $('#oVeg').addEventListener('input', e => guestsNow(S.cur, () => { S.cur.veg = Math.max(0, Math.round(+e.target.value || 0)) || ''; }));
   const rate = (el, f) => { const v = S.vendorList.find(x => x.id === el.closest('.rate')?.dataset.vid); if (!v) return;
     const r = ((v.ratings ||= {})[S.cur.id] ||= { s: 0, c: '' }); f(r); r.ev = S.cur.event || ''; r.d = S.cur.date || ''; save(); renderOps(); renderVendors(); };
   $('#dispatch').addEventListener('submit', e => {
@@ -1636,15 +1669,24 @@ function initUI() {
   $('#demoBtn').onclick = loadDemo;
   document.addEventListener('click', e => { const a = e.target.closest('[data-goto]'); if (a) { e.preventDefault(); document.querySelector(`[data-tab=${a.dataset.goto}]`).click(); } });
 
+  // Choosing a package first shows what is inside; Load puts it on the menu.
   $('#pkgPick').onchange = e => {
-    const pkg = LIB.packages.find(p => p.id === e.target.value); e.target.value = ''; if (!pkg) return;
+    const pkg = LIB.packages.find(p => p.id === e.target.value), box = $('#pkgInfo');
+    box.hidden = !pkg; if (!pkg) return;
+    const name = id => dishById(id)?.name, rows = pkg.items.map(([id, , alts = [id]]) => alts.map(name).filter(Boolean).join(' or ')).filter(Boolean);
+    box.innerHTML = `<p><b>${esc(pkg.name)}</b> · ${esc(pkg.note)} · ${rows.length} dishes</p><ol>${rows.map(r => `<li>${esc(r)}</li>`).join('')}</ol>
+      <div class="vbtns"><button type="button" class="btn-primary sm" data-pkg="${esc(pkg.id)}">${t('Load this menu')}</button><button type="button" class="btn-ghost sm" data-pkg="">${t('Cancel')}</button></div>`;
+  };
+  $('#pkgInfo').addEventListener('click', e => {
+    const b = e.target.closest('[data-pkg]'); if (!b) return;
+    const pkg = LIB.packages.find(p => p.id === b.dataset.pkg); $('#pkgInfo').hidden = true; $('#pkgPick').value = ''; if (!pkg) return;
     if (S.cur.items.length && !confirm(`Replace the ${S.cur.items.length} dishes on this menu with the ${pkg.name} package?`)) return;
-    if (!+S.cur.guests) { S.cur.guests = 600; S.cur.lastGuests = 600; }
-    S.cur.items = packageItems(pkg, S.cur.guests, S.dishes);
+    if (!+S.cur.guests) S.cur.guests = 600;
+    S.cur.items = packageItems(pkg, S.cur.guests, S.dishes, S.cur.veg); S.cur.lastGuests = +S.cur.guests; S.cur.lastVeg = +S.cur.veg || 0;
     S.cur.pkgWaiters = +(pkg.note.match(/(\d+) waiters/) || [])[1] || 0; // the waiters this package promises
     save(); renderOrder(); renderResults();
-    toast(`✓ ${pkg.name} loaded for ${S.cur.guests} guests (${pkg.note}${S.cur.pkgWaiters ? ', set on the Staff plan' : ''}). Veg mains are set to 10% of guests: change any quantity you need.${S.cur.items.some(it => it.alts) ? ' Pick the client\'s choice (e.g. dessert) on the dish card.' : ''}`);
-  };
+    toast(`✓ ${pkg.name} loaded for ${S.cur.guests} guests (${pkg.note}${S.cur.pkgWaiters ? ', set on the Staff plan' : ''}). ${+S.cur.veg ? `Veg dishes are for the ${S.cur.veg} veg guests` : 'Veg mains are set to 10% of guests (enter Veg guests to set the real number)'}: change any quantity you need.${S.cur.items.some(it => it.alts) ? ' Pick the client\'s choice (e.g. dessert) on the dish card.' : ''}`);
+  });
   $('#payInputs').addEventListener('input', e => { const k = e.target.dataset.p; if (k) { S.cur[k] = e.target.value; save(); renderPay(); renderCost(false); } });
   $('#oGuests').addEventListener('input', () => renderPay());
   $('#payAdd').onclick = () => {
@@ -1661,9 +1703,10 @@ function initUI() {
       `Bill: ${rupees(p.total)}`, `Received: ${rupees(p.paid)}`, `*Balance: ${rupees(p.balance)}*`, p.next ? `Next payment: ${p.next.label} ${rupees(p.next.left)}` : 'Fully paid, thank you!',
       'GPay / PhonePe / Cash accepted.'].join('\n'));
   };
+  $('#dishFind').addEventListener('input', fillDishPick);
   $('#addDish').onclick = () => {
     const d = dishById($('#dishPick').value);
-    if (d && !S.cur.items.some(it => it.dishId === d.id)) { S.cur.items.push({ dishId: d.id, qty: d.unit === 'plates' && +S.cur.guests || d.baseQty }); save(); renderOrder(); }
+    if (d && !S.cur.items.some(it => it.dishId === d.id)) guestsNow(S.cur, () => S.cur.items.push({ dishId: d.id, qty: d.unit === 'plates' && +S.cur.guests || d.baseQty }));
   };
   $('#items').addEventListener('input', e => {
     if (e.target.matches('[data-alt]')) { S.cur.items[+e.target.closest('.item').dataset.i].dishId = e.target.value; save(); renderOrder(); return; }
@@ -1672,7 +1715,7 @@ function initUI() {
   $('#items').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     const i = +b.closest('.item').dataset.i;
-    if (b.dataset.act === 'del') S.cur.items.splice(i, 1);
+    if (b.dataset.act === 'del') return guestsNow(S.cur, () => S.cur.items.splice(i, 1));
     else S.cur.items[i].qty = Math.max(0, +((+S.cur.items[i].qty || 0) + +b.dataset.n).toFixed(2));
     save(); renderOrder();
   });

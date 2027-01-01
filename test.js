@@ -284,4 +284,21 @@ console.log('share tests passed');
   assert.ok(!r[5].dish && !r[5].near);
   assert.equal(r[6].dish.name, 'Paneer Butter Masala');
 }
+{ // Veg / non-veg guests, 3+ starters, packages
+  const { autoQty, reflow } = require('./app.js');
+  const all = [...SAMPLE, ...LIB.dishes];
+  const o = { guests: 600, veg: 0, items: ['biryani', 'm_veg_pulao', 'gulabjamun'].map(dishId => ({ dishId, qty: 600 })) };
+  const prev = { ...o, items: [...o.items] }; o.veg = 50; reflow(o, prev, all);
+  assert.deepEqual(o.items.map(i => i.qty), [550, 50, 600], 'non-veg 550, veg 50, dessert all');
+  o.items[2].qty = 580; const p2 = { ...o, items: [...o.items] }; o.guests = 700; reflow(o, p2, all);
+  assert.deepEqual(o.items.map(i => i.qty), [650, 50, 580], 'hand-changed quantity is kept');
+  const p3 = { ...o, items: [...o.items] }; ['chicken65', 'm_chicken_satay', 'm_chicken_pakoda'].forEach(dishId => o.items.push({ dishId, qty: 700 })); reflow(o, p3, all);
+  assert.deepEqual(o.items.slice(3).map(i => i.qty), [325, 325, 325], '3 starters: half each');
+  const p4 = { ...o, items: [...o.items] }; o.items.pop(); reflow(o, p4, all);
+  assert.deepEqual(o.items.slice(3).map(i => i.qty), [650, 650], 'back to 2 starters: full');
+  const pk = packageItems(LIB.packages.find(p => p.id === 'std2'), 600, all, 50);
+  assert.equal(pk.find(i => i.dishId === 'm_veg_pulao').qty, 50, 'package veg main uses the veg count');
+  assert.equal(pk.find(i => i.dishId === 'biryani').qty, 550);
+  assert.equal(autoQty({ dishId: 'biryani' }, { guests: 100, veg: 500, items: [] }, all), 1, 'veg more than guests: no negative plates');
+}
 console.log('menu tests passed');

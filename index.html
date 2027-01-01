@@ -100,6 +100,7 @@
         <div class="grid dense">
           <label><span data-i18n>Client / Event</span><input id="oEvent" placeholder="Fernandes Wedding"></label>
           <label><span data-i18n>Guests</span><input id="oGuests" type="number" min="0" step="1" inputmode="numeric" placeholder="600"></label>
+          <label><span data-i18n>Veg guests</span><input id="oVeg" type="number" min="0" step="1" inputmode="numeric" placeholder="50"><small id="vegNote" class="muted"></small></label>
           <label><span data-i18n>Date</span><input id="oDate" type="date"></label>
           <label><span data-i18n>Prep time</span><input id="oTime" type="time"></label>
           <label class="full"><span data-i18n>Venue</span><input id="oVenue" list="venues" placeholder="Margao"></label>
@@ -110,6 +111,8 @@
       <div class="card" data-sec="event">
         <div class="card-head"><h2 data-i18n>The Menu</h2><span id="menuPill" class="pill">No dishes yet</span></div>
         <select id="pkgPick" class="pkg" aria-label="Ready package"></select>
+        <div id="pkgInfo" class="pkginfo" hidden></div>
+        <input id="dishFind" type="search" class="search pkg" data-i18n-ph placeholder="Search dish" aria-label="Search dish to add">
         <div class="picker"><select id="dishPick" aria-label="Dish"></select><button id="addDish" class="btn-primary" data-i18n>+ Add Dish</button></div>
         <div id="items"></div>
       </div>

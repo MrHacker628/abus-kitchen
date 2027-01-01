@@ -503,3 +503,6 @@ textarea.paste { width: 100%; min-height: 8rem; padding: .6rem .85rem; font: 500
 textarea.paste:focus { outline: none; border-color: var(--gold-ink); background: #fff; box-shadow: 0 0 0 3px rgba(201, 166, 70, .3); }
 .from { margin: .4rem 0 .8rem; }
 .from small { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: .78rem; }
+.pkginfo { border: 1px solid var(--border); border-radius: 10px; padding: .6rem .8rem; margin-bottom: .5rem; font-size: .9rem; }
+.pkginfo ol { margin: .3rem 0 .6rem 1.2rem; padding: 0; columns: 2 12rem; }
+#vegNote { display: block; font-size: .75rem; }
