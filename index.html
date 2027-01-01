@@ -35,13 +35,7 @@
     <button data-tab="dishes"><svg class="tab-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13a9 9 0 0 1 18 0zM2 16h20M12 4v0"/><circle cx="12" cy="3.5" r="1"/></svg><span data-i18n>Dishes</span></button>
     <button data-tab="saved"><svg class="tab-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span data-i18n>Saved</span></button>
     <button data-tab="settings"><svg class="tab-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span data-i18n>Settings</span></button>
-    <button data-tab="help" aria-label="Help" title="Help"><svg class="show-sm-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></svg><span class="hide-sm" data-i18n>Help</span></button>
-    <!-- phones: Settings and Help move into this menu so the bar holds only Order, Dishes, Saved -->
-    <button id="moreBtn" type="button" class="more-btn" aria-haspopup="true" aria-expanded="false" aria-controls="moreMenu"><span data-i18n>More</span> ▾</button>
-    <div id="moreMenu" class="more-menu" hidden>
-      <button type="button" data-go="settings" data-i18n>Settings</button>
-      <button type="button" data-go="help" data-i18n>Help</button>
-    </div>
+    <button data-tab="help" aria-label="Help" title="Help"><svg class="tab-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></svg><span data-i18n>Help</span></button>
   </nav>
   <button id="acctBtn" type="button" class="acct" aria-label="Login and sync">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg><span id="acctTxt">Log in</span>
@@ -61,6 +55,10 @@
 <main>
   <!-- ORDER -->
   <section id="tab-order" class="tab active">
+    <div id="welcome" class="card welcome" hidden><b data-i18n>Welcome! Every order is 3 steps</b>
+      <ol><li data-i18n>Fill in the guests and event details</li><li data-i18n>Pick the menu (or a package)</li><li data-i18n>Send the market list to your kitchen on WhatsApp</li></ol>
+      <small data-i18n>Use the Next button at the bottom of each step. Staff, equipment and money are there when you need them.</small>
+      <button id="welcomeOk" type="button" class="btn-primary sm" data-i18n>Got it</button></div>
     <form id="bizSetup" class="card bizsetup" hidden><b>What&rsquo;s your business name?</b><small>It goes on your client bills, kitchen PDF and WhatsApp messages.</small>
       <div class="eqadd"><input id="bizFirst" placeholder="e.g. Fernandes Caterers" aria-label="Business name" maxlength="60" required><button class="btn-cta sm">Save</button></div></form>
     <div id="safeBox" class="card bizsetup" hidden><b>Keep your orders safe</b><small>Your orders are saved only on this phone. If the phone is lost, they are gone. Log in to keep them in your account, or download a backup file.</small>
@@ -226,6 +224,7 @@
         <div id="dispatch"></div>
       </div>
     </div>
+    <button id="secNext" type="button" class="btn-primary sec-next" hidden></button>
 
   </section>
 

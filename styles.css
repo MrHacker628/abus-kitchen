@@ -445,7 +445,6 @@ dialog h3 small { font: 500 .8rem var(--sans); }
 }
 
 /* ---------- Phone tidy-up: one header row, one nav bar, compact numbers ---------- */
-.more-btn, .more-menu { display: none; }
 @media (max-width: 760px) {
   /* row 1: crest, name, account pill, globe, install. Never wraps: the name gives way first */
   .top .brand { flex: 1 1 auto; min-width: 0; }
@@ -456,14 +455,6 @@ dialog h3 small { font: 500 .8rem var(--sans); }
   #langCode { display: none; }
   .btn-install { width: 32px; height: 32px; padding: 0; }
   .btn-install .hide-sm { display: none; }
-  /* row 2, the only bar: Order, Dishes, Saved, More (Settings, Help) */
-  .top .tabs [data-tab=settings], .top .tabs [data-tab=help] { display: none; }
-  .more-btn { display: block; position: relative; height: 36px; padding: 0 .2rem; border: 0; border-radius: 8px; background: none; cursor: pointer; font: 600 .84rem var(--sans); color: var(--on-dark-dim); flex: 1 1 0; }
-  .more-btn.active { color: var(--on-dark); background: rgba(255, 255, 255, .09); }
-  .more-menu:not([hidden]) { display: flex; flex-direction: column; position: absolute; right: 10px; top: 100%; z-index: 30; min-width: 160px; padding: .35rem; border-radius: 12px; background: var(--espresso2); box-shadow: 0 10px 28px rgba(0, 0, 0, .3); }
-  .top .tabs .more-menu button::after { display: none; }
-  .top .tabs .more-menu button { flex: none; height: 42px; padding: 0 .9rem; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; font: 600 .9rem var(--sans); color: var(--on-dark); }
-  .more-menu button:hover { background: rgba(255, 255, 255, .08); }
   /* section buttons scroll away with the page (no second pinned bar) and fade at the edge to show there is more */
   .osec { position: static; padding-right: 2.5rem; -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); }
   /* the four numbers in one slim row so Event Details starts higher */
@@ -543,3 +534,34 @@ input, select, textarea.paste { border-radius: 12px; }
 .empty { border-style: solid; border-color: var(--border); background: var(--ivory); padding: 1.6rem 1rem; }
 .empty::before { content: ""; display: block; width: 44px; height: 44px; margin: 0 auto .6rem; opacity: .8;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke='%237A5C0E' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M6 30a18 18 0 0 1 36 0zM3 34h42M24 12v0'/%3E%3Ccircle cx='24' cy='10' r='2'/%3E%3Cpath d='M14 40h20'/%3E%3C/svg%3E") center / contain no-repeat; }
+
+/* ---------- Phones: tabs as a bottom bar (thumb reach), bigger text for kitchen use ---------- */
+@media (max-width: 760px) {
+  body { font-size: 16px; padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
+  body.vendor-mode { padding-bottom: 0; }
+  .top .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; gap: 0; padding: 2px 4px env(safe-area-inset-bottom); border-top: 1px solid rgba(201, 166, 70, .3);
+    background: var(--espresso); box-shadow: 0 -6px 18px rgba(0, 0, 0, .18); overflow: visible; }
+  .top .tabs button[data-tab] { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 3px; height: 56px; padding: 0; font-size: .72rem; }
+  .top .tabs button::after { top: 0; bottom: auto; left: 28%; right: 28%; height: 3px; }
+  .top .tabs .tab-ic { width: 22px; height: 22px; }
+  .actionbar { padding-bottom: .55rem; }
+  .toast { bottom: calc(140px + env(safe-area-inset-bottom)); }
+  label { font-size: .74rem; }
+  input, select, textarea.paste { font-size: 1rem; } /* 16px also stops iPhone zooming in on tap */
+  .small, .muted.small { font-size: .9rem; }
+  .sm { height: 38px; font-size: .86rem; }
+  .osec button { min-height: 42px; font-size: .9rem; }
+  .actionbar > * { height: 48px; font-size: .92rem; }
+  .item-meta, .dish .meta { font-size: .88rem; }
+}
+
+/* welcome card (shown once) and the step-by-step Order screen */
+.welcome { display: grid; gap: .5rem; border-color: var(--gold); background: linear-gradient(135deg, #FFF8E6, var(--card)); }
+.welcome > b { font: 600 1.2rem/1.25 var(--serif); }
+.welcome ol { margin: 0; padding-left: 1.3rem; display: grid; gap: .3rem; font-weight: 600; }
+.welcome small { color: var(--muted); }
+.welcome button { justify-self: start; }
+.osec button.done { border-color: var(--gold); color: var(--gold-ink); }
+.osec button.done::before { content: "✓ "; }
+.sec-next { width: 100%; height: 50px; margin: .25rem 0 1rem; font-size: 1rem; }
+@media (min-width: 980px) { .sec-next, #tab-order .welcome { grid-column: 1 / -1; } }

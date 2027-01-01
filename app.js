@@ -1516,7 +1516,6 @@ function initUI() {
   document.querySelectorAll('.tabs button[data-tab]').forEach(b => b.onclick = () => {
     document.querySelectorAll('.tabs button, .tab').forEach(x => x.classList.remove('active'));
     b.classList.add('active'); $('#tab-' + b.dataset.tab).classList.add('active');
-    $('#moreBtn').classList.toggle('active', ['settings', 'help'].includes(b.dataset.tab));
     $('#actionbar').hidden = b.dataset.tab !== 'order'; // PDF/WhatsApp bar belongs to the Order view only
     $('main').scrollTop = 0;
   });
@@ -1815,7 +1814,17 @@ function initUI() {
   const showSec = sec => {
     document.querySelectorAll('#osec button').forEach(b => b.classList.toggle('active', b.dataset.sec === sec));
     document.querySelectorAll('#tab-order .card[data-sec]').forEach(c => { c.hidden = sec !== 'all' && c.dataset.sec !== sec; });
+    // steps before this one get a tick; the Next button leads to the following step (Simple mode skips the hidden ones)
+    const steps = [...document.querySelectorAll('#osec button')].filter(b => b.dataset.sec !== 'all' && !(document.body.classList.contains('simple') && b.hasAttribute('data-adv')));
+    const i = steps.findIndex(b => b.dataset.sec === sec), nx = i < 0 ? null : steps[i + 1];
+    steps.forEach((b, j) => b.classList.toggle('done', j < i));
+    const osec = $('#osec'), ab = steps[i]; if (ab) osec.scrollLeft = ab.offsetLeft - (osec.clientWidth - ab.offsetWidth) / 2; // keep the current step in view
+    $('#secNext').hidden = !nx;
+    if (nx) { $('#secNext').dataset.sec = nx.dataset.sec; $('#secNext').textContent = `${t('Next')}: ${nx.textContent.trim()} →`; }
   };
+  $('#secNext').onclick = e => { showSec(e.currentTarget.dataset.sec); $('#osec').scrollIntoView({ block: 'start' }); };
+  try { $('#welcome').hidden = !!localStorage.getItem('ak.welcome'); } catch { /* storage blocked: skip the guide */ }
+  $('#welcomeOk').onclick = () => { try { localStorage.setItem('ak.welcome', '1'); } catch { /* shows again next time */ } $('#welcome').hidden = true; };
   $('#osec').onclick = e => { const b = e.target.closest('[data-sec]'); if (!b) return; showSec(b.dataset.sec);
     const c = $('#tab-order .card[data-sec]:not([hidden])'); // bring the section's top under the sticky buttons, only if it went above them
     if (c && c.getBoundingClientRect().top < $('#osec').getBoundingClientRect().bottom) c.scrollIntoView({ block: 'start' }); };
@@ -1912,10 +1921,6 @@ function initUI() {
     if (e.key === KEY && e.newValue) { load(); renderAll(); }
     if (e.key === AUTH_KEY) { try { auth = JSON.parse(e.newValue); } catch { auth = null; } renderAuth(); }
   });
-  const moreOpen = on => { $('#moreMenu').hidden = !on; $('#moreBtn').setAttribute('aria-expanded', on); };
-  $('#moreBtn').onclick = e => { e.stopPropagation(); moreOpen($('#moreMenu').hidden); };
-  $('#moreMenu').onclick = e => { const b = e.target.closest('[data-go]'); if (b) { moreOpen(false); document.querySelector(`[data-tab=${b.dataset.go}]`).click(); } };
-  document.addEventListener('click', () => moreOpen(false));
   $('#acctBtn').onclick = () => { document.querySelector('[data-tab=settings]').click(); $('main').scrollTo({ top: 0 }); (auth ? $('#authSync') : $('#authEmail')).focus(); };
   $('#authLogin').onclick = () => signIn(false); $('#authCreate').onclick = () => signIn(true);
   $('#authSync').onclick = () => cloudSync(true);
