@@ -126,6 +126,31 @@ function applyLeftFix(dishes, items, name, f) {
   for (const d of dishes) if (ids.has(d.id)) for (const i of d.ings) if (i.name.trim().toLowerCase() === n) { i.qty = +(i.qty * f).toFixed(3); c++; }
   return c;
 }
+/* ---- Paste your menu: match a caterer's dish names to the dishes in the app ---- */
+const SYN = { murgh: 'chicken', murg: 'chicken', chiken: 'chicken', gosht: 'mutton', ghosht: 'mutton', machli: 'fish', macchi: 'fish', machhi: 'fish', jhinga: 'prawn', kebab: 'kabab', kebob: 'kabab', biriyani: 'biryani', briyani: 'biryani', pulav: 'pulao', pulau: 'pulao', panner: 'paneer', matar: 'mutter', mattar: 'mutter', muttar: 'mutter', alu: 'aloo', gobhi: 'gobi', daal: 'dal', dhal: 'dal', channa: 'chana', chhole: 'chole', nan: 'naan', parotha: 'paratha', parantha: 'paratha', manchuriyan: 'manchurian', szechuan: 'schezwan', shezwan: 'schezwan', schezuan: 'schezwan', halva: 'halwa', lime: 'lemon', nimbu: 'lemon' };
+const STOP = new Set(['special', 'spl', 'style', 'the', 'of', 'with', 'and', 'n', 'a']);
+const dishWords = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ')
+  .map(w => w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w).map(w => SYN[w] || w).filter(w => w && !STOP.has(w));
+// Pasted menu text -> dish names: one per line (or comma), without numbers, bullets and prices.
+function menuNames(text) {
+  const seen = new Set();
+  return String(text).split(/[\n,;/|]+/)
+    .map(s => s.replace(/^\s*(\d+\s*[.)-]|[-•*·>]+)\s*/, '').replace(/\s*(rs\.?|₹|inr)\s*[\d,.]+.*$/i, '').replace(/[\s:-]*\d[\d,.]*\s*$/, '').replace(/[\s\-–:.]+$/, '').trim())
+    .filter(s => /[a-z]{3}/i.test(s) && s.length <= 60 && !seen.has(s.toLowerCase()) && seen.add(s.toLowerCase())).slice(0, 300);
+}
+// Same words (in any order, spelling fixed) = the dish is ready. Otherwise the closest dish to start from.
+function matchMenu(names, dishes) {
+  const ws = dishes.map(d => ({ d, w: new Set(dishWords(d.name)) }));
+  return names.map(name => {
+    const a = new Set(dishWords(name)); let near = null, top = 0;
+    for (const x of ws) {
+      const both = [...a].filter(w => x.w.has(w)).length, score = 2 * both / (a.size + x.w.size || 1);
+      if (score === 1) return { name, dish: x.d };
+      if (score > top) { top = score; near = x.d; }
+    }
+    return { name, near: top >= 0.4 ? near : null };
+  });
+}
 function compute(order, dishes) {
   const parts = order.items
     .map(it => ({ dish: dishes.find(d => d.id === it.dishId), qty: +it.qty || 0 }))
@@ -437,7 +462,7 @@ function syncMerge(L, C) {
     dishes: list('dishes'), orders: list('orders'), staff: list('staff'), vendorList: list('vendorList'), gone: [...gone], libV: Math.max(+L.libV || 0, +C.libV || 0) };
 }
 
-if (typeof module !== 'undefined') module.exports = { syncMerge, toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, b64e, teamRequest, teamReply, applyTeam, tooHigh, leftFix, applyLeftFix, washRequest, washReply, applyWash, ICATS, SAMPLE, CATS, LIB, packageItems, payPlan, moneyReport, TRIP };
+if (typeof module !== 'undefined') module.exports = { syncMerge, toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, b64e, teamRequest, teamReply, applyTeam, tooHigh, leftFix, applyLeftFix, menuNames, matchMenu, washRequest, washReply, applyWash, ICATS, SAMPLE, CATS, LIB, packageItems, payPlan, moneyReport, TRIP };
 
 /* ---------------- UI ---------------- */
 const KEY = 'caterprep.v1';
@@ -732,6 +757,16 @@ function renderDishes() {
     <button data-act="share" data-id="${esc(d.id)}" class="btn-ghost sm">${esc(t('Share'))}</button>
     <button data-act="del" data-id="${esc(d.id)}" class="btn-ghost btn-danger sm">${esc(t('Delete'))}</button></div></div>`).join('')
     || (q ? '<div class="empty"><b>No match</b>Try another dish, ingredient or item code.</div>' : '<div class="empty"><b>No dishes yet</b>Tap “+ Add New Dish” to create your first recipe.</div>');
+  renderMenu();
+}
+let menuList = [];
+function renderMenu() {
+  if (!menuList.length) return void ($('#menuResult').innerHTML = '');
+  const r = matchMenu(menuList, S.dishes), ok = r.filter(x => x.dish), miss = r.filter(x => !x.dish);
+  $('#menuResult').innerHTML = `<p class="mt"><b>✓ ${ok.length} of ${r.length} dishes are ready</b> with ingredients. ${miss.length ? `${miss.length} still need a recipe. Tap Add: it copies the closest dish, then change what your cook does differently.` : 'Nothing to type.'}</p>`
+    + r.map((x, i) => x.dish ? '' : `<div class="lrow"><span>${esc(x.name)}<small>${x.near ? `Closest: ${esc(x.near.name)}` : 'No similar dish. Start blank.'}</small></span>
+      <button type="button" class="btn-outline sm" data-mi="${i}">${esc(t('Add'))}</button></div>`).join('')
+    + (ok.length ? `<details class="mt"><summary>Ready dishes (${ok.length})</summary><p class="small muted">${ok.map(x => esc(x.name) + (x.name.toLowerCase() === x.dish.name.toLowerCase() ? '' : ` → ${esc(x.dish.name)}`)).join(', ')}</p></details>` : '');
 }
 
 function renderOrders() {
@@ -809,14 +844,26 @@ function renderAll() {
 }
 
 /* ---- dish editor ---- */
-function openDish(d) {
-  editing = d ? structuredClone(d) : { id: uid(), name: '', cat: CATS[0], unit: 'plates', baseQty: 50, ings: [ing('', 'Produce', 1, 'kg')] };
+// New dish: name can come from the pasted menu, and `from` is a similar dish whose ingredients are copied in.
+function openDish(d, name = '', from = null) {
+  editing = d ? structuredClone(d) : { id: uid(), name, cat: CATS[0], unit: 'plates', baseQty: 50, ings: [ing('', 'Produce', 1, 'kg')] };
+  if (from) copyDish(from);
   $('#dlgTitle').textContent = d ? 'Edit Dish' : 'Add New Dish';
-  $('#dName').value = editing.name; $('#dCat').innerHTML = opts(CATS, editing.cat);
-  $('#dUnit').value = editing.unit; $('#dBase').value = editing.baseQty;
+  $('#dFromWrap').hidden = !!d;
+  $('#dFrom').innerHTML = `<option value="">${esc(t('Start blank'))}</option>` + CATS.map(c => {
+    const l = S.dishes.filter(x => x.cat === c).sort((a, b) => a.name.localeCompare(b.name));
+    return l.length ? `<optgroup label="${esc(c)}">${l.map(x => `<option value="${esc(x.id)}"${x === from ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>` : '';
+  }).join('');
+  $('#dName').value = editing.name;
   editing.equipmentBom ||= [];
-  renderIngRows(); renderEqRows();
+  dishFields();
   $('#dishDlg').showModal();
+}
+const copyDish = src => Object.assign(editing, { cat: src.cat, unit: src.unit, baseQty: src.baseQty, ings: structuredClone(src.ings), equipmentBom: structuredClone(src.equipmentBom || []) });
+function dishFields() {
+  $('#dCat').innerHTML = opts(CATS, editing.cat);
+  $('#dUnit').value = editing.unit; $('#dBase').value = editing.baseQty;
+  renderIngRows(); renderEqRows();
 }
 function renderIngRows() {
   $('#ingRows').innerHTML = editing.ings.map((g, i) => `<div class="ingrow" data-i="${i}">
@@ -1660,6 +1707,18 @@ function initUI() {
   $('#newOrder').onclick = () => { if (confirm('Start a new order? Unsaved changes to this one will be lost.')) { S.cur = blankOrder(); save(); renderOrder(); } };
 
   $('#newDish').onclick = () => openDish(null);
+  $('#dFrom').onchange = e => {
+    const src = dishById(e.target.value);
+    if (editing.ings.some(i => i.name.trim()) && !confirm(src ? `Replace the ingredients with the ones from "${src.name}"?` : 'Clear the ingredients?')) return;
+    editing.name = $('#dName').value;
+    src ? copyDish(src) : Object.assign(editing, { ings: [ing('', 'Produce', 1, 'kg')], equipmentBom: [] });
+    dishFields();
+  };
+  $('#menuCheck').onclick = () => { menuList = menuNames($('#menuPaste').value); renderMenu(); if (!menuList.length) toast('Paste your dish names first, one per line.'); };
+  $('#menuResult').addEventListener('click', e => {
+    const b = e.target.closest('[data-mi]'); if (!b) return;
+    const x = matchMenu(menuList, S.dishes)[+b.dataset.mi]; if (x) openDish(null, x.name, x.near);
+  });
   $('#dishList').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     const d = dishById(b.dataset.id);

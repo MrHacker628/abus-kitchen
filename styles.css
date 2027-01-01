@@ -497,3 +497,9 @@ body.simple [data-adv] { display: none !important; } /* Simple mode: staff, equi
 .lrow > small { grid-column: 1 / -1; color: var(--ink2); }
 .lin { flex-direction: row; align-items: center; gap: .35rem; text-transform: none; letter-spacing: 0; font-size: .8rem; }
 .lin input { width: 84px; height: 36px; padding: 0 .45rem; }
+/* Paste your menu + start from a similar dish */
+.mb { margin-bottom: .9rem; }
+textarea.paste { width: 100%; min-height: 8rem; padding: .6rem .85rem; font: 500 .95rem var(--sans); color: var(--ink); background: var(--ivory); border: 1px solid var(--border-strong); border-radius: var(--btn-r); resize: vertical; }
+textarea.paste:focus { outline: none; border-color: var(--gold-ink); background: #fff; box-shadow: 0 0 0 3px rgba(201, 166, 70, .3); }
+.from { margin: .4rem 0 .8rem; }
+.from small { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: .78rem; }

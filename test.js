@@ -269,3 +269,19 @@ console.log('left-over tests passed');
   assert.equal(parseLink('#dish=' + b64e({ t: 'd', id: 'a', dish: { id: 'a', name: 'Bad', baseQty: 0, ings: [] } })), null);
 }
 console.log('share tests passed');
+
+{ // Paste your menu
+  const { menuNames, matchMenu } = require('./app.js');
+  const all = [...SAMPLE, ...LIB.dishes];
+  assert.deepEqual(menuNames('1. Chicken Biryani - Rs 250\n• Murgh Lazeez\n\nBUTTER CHICKEN / Dal Tadka, Paneer Tikka 180\nchicken biryani\n12'),
+    ['Chicken Biryani', 'Murgh Lazeez', 'BUTTER CHICKEN', 'Dal Tadka', 'Paneer Tikka']);
+  const r = matchMenu(['Chicken Biryani', 'Murg Kebabs', 'Biryani Chicken', 'Paneer Butter Masala', 'Mutton Lazeez', 'Xyz Qqq', 'Panner Butter Masala'], all);
+  assert.equal(r[0].dish.name, 'Chicken Biryani');
+  assert.equal(r[1].dish.name, 'Chicken Kabab', 'spelling and plurals do not matter');
+  assert.equal(r[2].dish.name, 'Chicken Biryani', 'word order does not matter');
+  assert.equal(r[3].dish.name, 'Paneer Butter Masala');
+  assert.ok(!r[4].dish && /^Mutton/.test(r[4].near.name), 'not ready: closest mutton dish');
+  assert.ok(!r[5].dish && !r[5].near);
+  assert.equal(r[6].dish.name, 'Paneer Butter Masala');
+}
+console.log('menu tests passed');

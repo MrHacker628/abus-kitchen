@@ -231,6 +231,12 @@
       <div><p class="eyebrow">The Recipe Vault</p><h1 data-i18n>Dish &amp; Recipe Master</h1></div>
       <button id="newDish" class="btn-primary" data-i18n>+ Add New Dish</button>
     </div>
+    <details id="menuBox" class="card fold mb"><summary><span data-i18n>Paste your menu</span></summary>
+      <p class="muted small">Copy the dish names from your menu PDF or WhatsApp and paste them here, one per line. The app shows which dishes are already ready with ingredients, and helps you add the rest.</p>
+      <textarea id="menuPaste" class="paste" rows="6" aria-label="Your menu, one dish per line" placeholder="Chicken Biryani&#10;Murgh Lazeez&#10;Dal Tadka"></textarea>
+      <button type="button" id="menuCheck" class="btn-primary mt" data-i18n>Check my menu</button>
+      <div id="menuResult"></div>
+    </details>
     <input id="dishSearch" type="search" class="search" data-i18n-ph placeholder="Search dish, ingredient or code" aria-label="Search dishes">
     <div id="dishList" class="cards"></div>
   </section>
@@ -368,6 +374,7 @@
   <form id="dishForm">
     <p class="eyebrow">Recipe</p>
     <h2 id="dlgTitle">Dish</h2>
+    <label id="dFromWrap" class="from"><span data-i18n>Start from a similar dish</span><small class="muted">Copies its ingredients. Then rename it and change what your cook does differently.</small><select id="dFrom"></select></label>
     <div class="grid">
       <label class="span2">Dish name<input id="dName" required></label>
       <label>Category<select id="dCat"></select></label>
