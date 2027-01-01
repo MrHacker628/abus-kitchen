@@ -112,7 +112,8 @@
         <div class="card-head"><h2 data-i18n>The Menu</h2><span id="menuPill" class="pill">No dishes yet</span></div>
         <select id="pkgPick" class="pkg" aria-label="Ready package"></select>
         <div id="pkgInfo" class="pkginfo" hidden></div>
-        <input id="dishFind" type="search" class="search pkg" data-i18n-ph placeholder="Search dish" aria-label="Search dish to add">
+        <datalist id="dishNames"></datalist>
+        <input id="dishFind" type="search" list="dishNames" autocomplete="off" class="search pkg" data-i18n-ph placeholder="Search dish" aria-label="Search dish to add">
         <div class="picker"><select id="dishPick" aria-label="Dish"></select><button id="addDish" class="btn-primary" data-i18n>+ Add Dish</button></div>
         <div id="items"></div>
       </div>

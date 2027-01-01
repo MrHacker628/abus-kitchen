@@ -591,6 +591,7 @@ function renderOrder() {
 // Dish picker, narrowed by the search box (every typed word must be in the name or category).
 function fillDishPick() {
   const words = $('#dishFind').value.toLowerCase().split(/\s+/).filter(Boolean), hit = d => words.every(w => `${d.name} ${d.cat}`.toLowerCase().includes(w));
+  setOpts($('#dishNames'), S.dishes.map(d => `<option value="${esc(d.name)}">${esc(d.cat)}</option>`).join('')); // suggestions while typing
   const cats = [...new Set([...CATS, ...S.dishes.map(d => d.cat)])];
   setOpts($('#dishPick'), cats.map(c => {
     const ds = S.dishes.filter(d => d.cat === c && hit(d)).sort((a, b) => a.name.localeCompare(b.name));
@@ -1704,6 +1705,7 @@ function initUI() {
       'GPay / PhonePe / Cash accepted.'].join('\n'));
   };
   $('#dishFind').addEventListener('input', fillDishPick);
+  $('#dishFind').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#addDish').click(); } });
   $('#addDish').onclick = () => {
     const d = dishById($('#dishPick').value);
     if (d && !S.cur.items.some(it => it.dishId === d.id)) guestsNow(S.cur, () => S.cur.items.push({ dishId: d.id, qty: d.unit === 'plates' && +S.cur.guests || d.baseQty }));
