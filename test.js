@@ -145,6 +145,17 @@ const cq = costing(lst, { 'onions|g': 30 }, { quoted: { 'onions|g': 25 } });
 assert.equal(cq.lines[0].amount, 900); assert.equal(cq.lines[0].src, 'quote');            // vendor quote beats saved price
 assert.equal(costing(lst, {}, { foodOverride: '5000', profit: 10 }).quote, 5500);       // manual ingredient total
 assert.equal(costing(lst, {}, { foodOverride: '' }).missing, 4);
+{ // Goa guide: fills unpriced items, never beats your price or a quote, and flags rates more than 3x off
+  const { GOA_GUIDE } = require('./app.js');
+  assert.deepEqual(GOA_GUIDE['curd|g'], [60, 90]); assert.deepEqual(GOA_GUIDE['lemon|pcs'], [3, 6]);
+  const items = [{ name: 'Curd', b: 'g', q: 10000 }, { name: 'Lemon', b: 'pcs', q: 100 }, { name: 'Ghee', b: 'g', q: 1000 }, { name: 'Mystery Item', b: 'g', q: 1000 }];
+  const g = costing(items, { 'ghee|g': 100 }, { quoted: { 'curd|g': 1000 }, guide: GOA_GUIDE });
+  const L = n => g.lines.find(l => l.name === n);
+  assert.equal(L('Curd').src, 'quote'); assert.equal(L('Curd').amount, 10000); assert.ok(L('Curd').warn, 'curd at 1000/kg is flagged');
+  assert.equal(L('Lemon').src, 'guide'); assert.equal(L('Lemon').rate, 4.5); assert.ok(!L('Lemon').warn);
+  assert.ok(L('Ghee').warn, 'ghee at 100/kg is flagged as too low'); assert.equal(L('Ghee').src, '');
+  assert.equal(g.missing, 1); assert.equal(g.guessed, 1); assert.deepEqual(g.warned.map(l => l.name), ['Curd', 'Ghee']);
+}
 
 // Team link round trip: request -> head waiter fills names -> applied to the event and the staff directory
 const { b64e } = require('./app.js');

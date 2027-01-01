@@ -386,17 +386,61 @@ function quoteState(order) {
 // Costing: prices are ₹ per kg / L / pc, saved once per item (name + base unit) and reused for every order.
 const priceKey = l => l.name.trim().toLowerCase() + '|' + l.b;
 const PRICE_UNIT = { g: 'kg', ml: 'L', pcs: 'pc' };
+// Goa guide prices: rough wholesale ranges in ₹ per kg / L / pc (2026). Used only when an item has no quote and no saved price,
+// and to flag a rate more than 3x outside the range (a likely typo). shortcut: fixed list, update the ranges once a year or when rates jump.
+const GOA_GUIDE = (() => {
+  const U = { kg: 'g', L: 'ml', pc: 'pcs' }, out = {};
+  `Onions kg 30-45; Onions (rings) kg 30-45; Tomatoes kg 20-45; Potatoes kg 25-40; Baby Potatoes kg 40-70; Garlic kg 120-250; Ginger kg 80-160; Green Chillies kg 40-100;
+  Coriander Leaves kg 60-200; Mint Leaves kg 60-200; Curry Leaves kg 40-120; Cabbage kg 20-40; Capsicum kg 50-100; Capsicum (red, yellow, green) kg 80-200; Carrot kg 40-70;
+  Cauliflower kg 30-60; French Beans kg 50-100; Green Peas kg 60-140; Spring Onion kg 50-120; Cucumber kg 30-60; Beetroot kg 35-60; Spinach (Palak) kg 40-80;
+  Brinjal (small) kg 40-80; Bhindi (Okra) kg 50-90; Mushrooms kg 180-300; Baby Corn kg 150-250; Sweet Corn Kernels kg 150-250; Lettuce kg 100-200; Raw Mango kg 50-120;
+  Lemon pc 3-6; Pineapple kg 50-90; Pomegranate kg 120-220; Watermelon kg 20-40; Papaya kg 30-60; Banana kg 50-80; Grapes kg 80-150; Apples kg 150-250;
+  Muskmelon kg 40-70; Oranges kg 80-140; Mosambi kg 60-100; Chikoo kg 60-100; Grated Coconut kg 80-150; Drumsticks kg 60-120; Red Pumpkin kg 25-45;
+  Turmeric Powder kg 200-350; Red Chilli Powder kg 250-450; Kashmiri Chilli Powder kg 450-800; Coriander Powder kg 180-300; Cumin Powder kg 400-700;
+  Cumin Seeds kg 300-600; Garam Masala kg 500-1000; Biryani Masala kg 500-1000; Tandoori Masala kg 400-800; Chaat Masala kg 400-700; Green Cardamom kg 2000-3200;
+  Cardamom Powder kg 2200-3500; Black Cardamom kg 1200-2200; Cloves kg 900-1500; Cinnamon kg 400-800; Black Peppercorns kg 700-1000; Black Pepper Powder kg 800-1100;
+  White Pepper Powder kg 900-1400; Bay Leaves kg 100-250; Shahi Jeera kg 800-1400; Star Anise kg 800-1500; Mace (Javitri) kg 2500-4000; Nutmeg Powder kg 1500-2500;
+  Saffron kg 200000-350000; Kasuri Methi kg 300-600; Black Salt kg 40-100; Food Colour (Orange) kg 300-800; Mustard Seeds kg 100-180; Fennel Seeds (Saunf) kg 200-400;
+  Dry Red Chillies kg 250-450; Kashmiri Red Chillies kg 500-900; Salt kg 15-30;
+  Basmati Rice kg 90-160; Kolam Rice kg 50-80; Sona Masoori Rice kg 50-75; Atta kg 35-50; Maida kg 35-50; Rava (Sooji) kg 40-60; Besan kg 80-120; Corn Flour kg 60-100;
+  Rice Flour kg 40-70; Sugar kg 40-50; Jaggery kg 50-80; Refined Oil L 120-170; Mustard Oil L 150-220; Olive Oil L 600-1000; Toor Dal kg 120-180; Chana Dal kg 80-120;
+  Moong Dal kg 100-140; Urad Dal kg 110-160; Kabuli Chana kg 100-160; Rajma kg 120-180; Cashew Nuts kg 750-1100; Almonds kg 750-1100; Pistachios kg 1300-2200;
+  Raisins kg 250-450; Walnuts kg 900-1500; Desiccated Coconut kg 200-350; Tamarind kg 120-250; Vinegar L 40-80; Goan Vinegar L 80-150; Soy Sauce L 100-200;
+  Red Chilli Sauce L 100-200; Green Chilli Sauce L 100-200; Tomato Ketchup kg 100-180; Schezwan Sauce kg 180-300; Mayonnaise kg 150-250; Ginger Garlic Paste kg 100-180;
+  Hakka Noodles kg 100-180; Kewra Water L 150-400; Rose Water L 100-250; Rose Syrup L 150-300; Blue Curacao Syrup L 250-450; Coconut Milk L 150-280;
+  Poha (thick) kg 50-80; Peanuts kg 120-180; Sev kg 150-250; Honey kg 300-500; Condensed Milk kg 250-350; Custard Powder kg 200-350; Vermicelli (Seviyan) kg 80-150;
+  Sesame Seeds kg 200-350; Bread Crumbs kg 100-200; Tea Powder kg 400-600;
+  Milk L 54-70; Curd kg 60-90; Paneer kg 320-450; Ghee kg 550-750; Butter kg 480-600; Fresh Cream L 200-320; Fresh Cream (whipping) L 250-400; Malai / Cream L 200-350;
+  Cheese kg 450-650; Processed Cheese kg 450-650; Mozzarella Cheese kg 450-700; Khoya (Mawa) kg 350-500;
+  Boneless Chicken kg 280-380; Chicken (curry cut) kg 200-280; Chicken (tandoori cut) kg 200-300; Chicken Kheema kg 280-380; Chicken Drumsticks pc 20-35;
+  Chicken Lollipop (wings) pc 12-20; Chicken Wings pc 10-18; Mutton (biryani cut) kg 700-900; Mutton (curry cut) kg 700-900; Mutton (boneless) kg 850-1100;
+  Boneless Mutton kg 850-1100; Mutton Kheema kg 750-950; Prawns (small, cleaned) kg 300-500; Prawns (medium, cleaned) kg 400-700; Prawns (large, cleaned) kg 600-1000;
+  Fish (Kingfish / Surmai) kg 600-1200; Fish (Basa, boneless) kg 250-400; Squid (Calamari, rings) kg 300-500; Crabs (medium, cleaned) kg 300-600; Eggs pc 6-8;
+  Dessert bowls pc 0.8-2; Dessert spoons pc 0.3-1; Glasses (disposable) pc 0.5-1.5; Paper Cups pc 0.5-1.5; Tissue paper rolls pc 15-40; Soup bowls pc 1-2.5;
+  Soup spoons pc 0.3-1; Forks pc 0.3-1; Ice cream cups pc 1-3; Counter plates pc 1-3; Chaat / counter plates pc 1-3; Long spoons pc 0.5-1.5; Falooda glasses pc 2-5;
+  Earthen Cups (Kulhad) pc 4-8; Bamboo Skewers pc 0.3-1; Butter Paper Wraps pc 0.3-1; Dessert Cups pc 1-3;
+  Ice Cubes kg 6-12; Dry Ice / Ice kg 6-12; Packaged Water (500 ml) pc 5-9; Soda (750 ml) pc 15-25; Soft Drinks (2 L) pc 80-110; Lemon Soda (2 L) pc 80-110;
+  Charcoal kg 25-50; Paan Leaves (Calcutta) pc 1-3; Paan Leaves (Banarasi) pc 2-5; Pav (laadi) pc 2-5; Papad (Urad) pc 1.5-4;
+  Sweet Corn kg 80-150; Ajwain kg 200-350; Boondi kg 150-250; Dates kg 150-350; White Peas (Ragda) kg 80-130; Tutti Frutti kg 150-300; Gulkand kg 200-400;
+  Ice Cream (bulk, assorted) L 150-300; Vanilla Ice Cream L 150-300; Chocolate Ice Cream L 180-320; Drinking Water L 1.5-3; Slice Bread (loaf) pc 40-60; Pani Puri Puris pc 0.5-1.5`
+    .split(';').forEach(x => { const m = /^\s*(.+) (kg|L|pc) ([\d.]+)-([\d.]+)\s*$/.exec(x); if (!m) throw new Error('Bad guide price: ' + x); out[m[1].toLowerCase() + '|' + U[m[2]]] = [+m[3], +m[4]]; });
+  out['tempo trips'] = [1500, 3500]; // ₹ per tempo trip inside Goa
+  return out;
+})();
+const guideOff = (rate, g) => !!(g && rate > 0 && (rate > g[1] * 3 || rate < g[0] / 3)); // more than 3x outside the usual range
 const lineAmount = (rate, q, b) => rate * (b === 'pcs' ? Math.ceil(q - 1e-9) : q / 1000);
-function costing(total, prices = {}, { staff = 0, other = 0, profit = 0, plates = 0, quoted = {}, foodOverride = '' } = {}) {
+// Rate order: vendor quote, then your saved price, then the guide (if given). warn = the rate looks far off the guide.
+function costing(total, prices = {}, { staff = 0, other = 0, profit = 0, plates = 0, quoted = {}, foodOverride = '', guide = {} } = {}) {
   const lines = total.map(l => {
-    const k = priceKey(l), src = quoted[k] > 0 ? 'quote' : '', rate = Math.max(0, +(src ? quoted[k] : prices[k]) || 0);
-    return { ...l, rate, src, amount: lineAmount(rate, l.q, l.b) };
+    const k = priceKey(l), g = guide[k], src = quoted[k] > 0 ? 'quote' : +prices[k] > 0 ? '' : g ? 'guide' : '';
+    const rate = src === 'guide' ? (g[0] + g[1]) / 2 : Math.max(0, +(src ? quoted[k] : prices[k]) || 0);
+    return { ...l, rate, src, guide: g || null, warn: src !== 'guide' && guideOff(rate, g), amount: lineAmount(rate, l.q, l.b) };
   });
   const over = foodOverride === '' || foodOverride == null ? null : Math.max(0, +foodOverride || 0);
   const food = over ?? lines.reduce((s, l) => s + l.amount, 0);
   const cost = food + Math.max(0, +staff || 0) + Math.max(0, +other || 0);
   const quote = cost * (1 + Math.max(0, +profit || 0) / 100);
-  return { lines, missing: over == null ? lines.filter(l => !l.rate).length : 0, overridden: over != null, food, cost, quote, profit: quote - cost,
+  return { lines, missing: over == null ? lines.filter(l => !l.rate).length : 0, guessed: over == null ? lines.filter(l => l.src === 'guide').length : 0, warned: lines.filter(l => l.warn), overridden: over != null, food, cost, quote, profit: quote - cost,
     perPlate: plates ? cost / plates : 0, pricePerPlate: plates ? quote / plates : 0 };
 }
 const rupees = n => '₹' + Math.round(n).toLocaleString('en-IN');
@@ -464,7 +508,7 @@ function moneyReport(order, dishes, prices = {}, pay = {}, vendors = []) {
   const plates = +order.guests || Math.max(0, ...parts.filter(p => p.dish.unit === 'plates').map(p => p.qty));
   const g = Math.round(+order.guests || 0), disp = equip.filter(e => e.category === 'disposable').map(e => ({ name: e.itemName, cat: DISP, q: e.total, b: 'pcs' }));
   const buy = consolidate([...total, ...buyLines(order, []), ...disp, ...(plan ? plan.sup.map(([name, q, b]) => ({ name, cat: DISP, q, b })) : [])]); // buyLines(order, []) = extra market items, they cost money too
-  const c = costing(buy, prices, { staff: handStaff ?? staffAuto, other: other + transport + rc.loss, profit: order.profit ?? 30, plates, quoted: qs.rates, foodOverride: order.foodOverride });
+  const c = costing(buy, prices, { staff: handStaff ?? staffAuto, other: other + transport + rc.loss, profit: order.profit ?? 30, plates, quoted: qs.rates, foodOverride: order.foodOverride, guide: GOA_GUIDE });
   const pp = payPlan(order), bill = pp.total || c.quote, profit = bill - c.cost;
   const vendorPay = dispatchList(order, dishes, vendors).filter(m => m.key !== STAFF_LEAD)
     .map(m => ({ ...m, by: order.quotes?.[m.key]?.by || '', phone: m.phone || waPhone(order.quotes?.[m.key]?.ph), amount: c.lines.filter(l => m.cats.includes(l.cat)).reduce((s, l) => s + l.amount, 0) }));
@@ -482,7 +526,7 @@ function syncMerge(L, C) {
     dishes: list('dishes'), orders: list('orders'), staff: list('staff'), vendorList: list('vendorList'), gone: [...gone], libV: Math.max(+L.libV || 0, +C.libV || 0) };
 }
 
-if (typeof module !== 'undefined') module.exports = { syncMerge, toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, b64e, teamRequest, teamReply, applyTeam, tooHigh, leftFix, applyLeftFix, menuNames, matchMenu, washRequest, washReply, applyWash, ICATS, SAMPLE, CATS, LIB, packageItems, autoQty, reflow, payPlan, moneyReport, TRIP };
+if (typeof module !== 'undefined') module.exports = { GOA_GUIDE, guideOff, syncMerge, toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, b64e, teamRequest, teamReply, applyTeam, tooHigh, leftFix, applyLeftFix, menuNames, matchMenu, washRequest, washReply, applyWash, ICATS, SAMPLE, CATS, LIB, packageItems, autoQty, reflow, payPlan, moneyReport, TRIP };
 
 /* ---------------- UI ---------------- */
 const KEY = 'caterprep.v1';
@@ -693,14 +737,17 @@ function renderCost(rows = true) {
   const qs = quoteState(o);
   document.querySelectorAll('#costInputs [data-c]').forEach(el => { if (el !== document.activeElement) el.value = o[el.dataset.c] ?? (el.dataset.c === 'profit' ? 30 : ''); });
   $('#costInputs [data-c="staffCost"]').placeholder = R.staffAuto ? `Auto ${rupees(R.staffAuto)}` : 'Set rates below';
-  $('#quoteWarn').innerHTML = qs.issues.length ? `<div class="warn"><b>⚠ ${qs.issues.length} item${qs.issues.length === 1 ? '' : 's'} replaced or unavailable</b><ul>${qs.issues.map(i =>
-    `<li><b>${esc(i.n)}</b>: ${i.st === 'replaced' ? 'replaced' : 'not available'}${i.note ? ` (${esc(i.note)})` : ''} <small>${esc(i.by || i.key)}</small></li>`).join('')}</ul></div>` : '';
+  const unit = l => PRICE_UNIT[l.b] || l.b, gr = g => `₹${g[0]}–${g[1]}`;
+  const odd = c.warned.map(l => `<li><b>${esc(l.name)}</b>: ₹${+l.rate.toFixed(2)}/${unit(l)}${l.src === 'quote' ? ' (vendor quote)' : ''}, usual ${gr(l.guide)}</li>`);
+  if (guideOff(R.tripRate, GOA_GUIDE['tempo trips'])) odd.push(`<li><b>Tempo trip</b>: ${rupees(R.tripRate)}, usual ${gr(GOA_GUIDE['tempo trips'])}</li>`);
+  $('#quoteWarn').innerHTML = (odd.length ? `<div class="warn"><b>⚠ ${odd.length} rate${odd.length === 1 ? '' : 's'} look${odd.length === 1 ? 's' : ''} wrong. Check for a typo before trusting the profit</b><ul>${odd.join('')}</ul></div>` : '') + (qs.issues.length ? `<div class="warn"><b>⚠ ${qs.issues.length} item${qs.issues.length === 1 ? '' : 's'} replaced or unavailable</b><ul>${qs.issues.map(i =>
+    `<li><b>${esc(i.n)}</b>: ${i.st === 'replaced' ? 'replaced' : 'not available'}${i.note ? ` (${esc(i.note)})` : ''} <small>${esc(i.by || i.key)}</small></li>`).join('')}</ul></div>` : '');
   $('#costPill').textContent = parts.length ? `Cost ${rupees(c.cost)}` : 'Private';
   $('#ownerPdf').disabled = !parts.length;
-  $('#priceMissing').textContent = c.overridden ? '· overridden' : c.missing ? `· ${c.missing} without price` : total.length ? '· all priced' : '';
+  $('#priceMissing').textContent = c.overridden ? '· overridden' : [c.missing && `${c.missing} without price`, c.guessed && `${c.guessed} from Goa guide`, c.warned.length && `${c.warned.length} to check`].filter(Boolean).map(x => '· ' + x).join(' ') || (total.length ? '· all priced' : '');
   const stat = (k, v, sub = '') => `<div><small>${k}</small><b>${v}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
   $('#costSum').innerHTML = !parts.length ? '<div class="empty"><b>No menu yet</b>Add dishes to see what the event costs you.</div>'
-    : `<div class="cost-sum">${stat('Ingredients & disposables', rupees(c.food), c.overridden ? 'entered by hand' : c.missing ? `${c.missing} item${c.missing === 1 ? '' : 's'} not priced` : 'all priced')}
+    : `<div class="cost-sum">${stat('Ingredients & disposables', rupees(c.food), c.overridden ? 'entered by hand' : [c.missing && `${c.missing} not priced`, c.guessed && `${c.guessed} from Goa guide`].filter(Boolean).join(', ') || 'all priced')}
       ${stat('Staff', rupees(R.staff), R.staffByHand ? 'entered by hand' : `${R.staffRows.reduce((s, r) => s + r.n, 0)} people`)}
       ${stat('Transport', rupees(R.transport), R.trips ? `${R.trips} tempo trip${R.trips === 1 ? '' : 's'}${R.tripRate ? '' : ', no rate'}` : 'enter guests')}
       ${stat('Total cost', rupees(c.cost), `with other${R.rc.loss ? ' & utensil loss' : ''}`)}
@@ -711,7 +758,7 @@ function renderCost(rows = true) {
   const payRow = (k, n, unit) => `<div class="prow"><div><b>${esc(k)}</b><small>${n ? `${n} × ${S.pay[k] ? rupees(S.pay[k]) : 'no rate'}` : 'not needed for this event'}</small></div>
     <span class="pin">₹<input type="number" min="0" step="any" inputmode="decimal" data-pay="${esc(k)}" value="${S.pay[k] || ''}" aria-label="${esc(k)} ₹ per ${unit}">/${unit}</span></div>`;
   if (rows || document.activeElement?.dataset.pay == null) $('#payRates').innerHTML = CREW_ROLES.map(k => payRow(k, R.staffRows.find(r => r.role === k)?.n || 0, 'person')).join('') + payRow(TRIP, R.trips, 'trip');
-  const sub = l => `${fmt(l.q, l.b)} · ${l.rate ? rupees(l.amount) : 'no price'}${l.src ? ` (vendor quote ₹${l.rate}/${PRICE_UNIT[l.b] || l.b})` : ''}`;
+  const sub = l => `${fmt(l.q, l.b)} · ${l.rate ? rupees(l.amount) : 'no price'}${l.src === 'quote' ? ` (vendor quote ₹${l.rate}/${unit(l)})` : l.src === 'guide' ? ` (Goa guide ₹${l.rate}/${unit(l)}, enter your price)` : ''}${l.warn ? ` ⚠ usual ${gr(l.guide)}` : ''}`;
   if (!rows) {
     c.lines.forEach(l => { const el = document.querySelector(`#priceRows [data-pk="${CSS.escape(priceKey(l))}"]`); if (el) el.closest('.prow').querySelector('small').textContent = sub(l); });
     return;
@@ -1005,14 +1052,14 @@ function buildOwnerPdf() {
     ['Plates', `booked ${Math.round(+o.guests) || '-'}  ·  served ${o.served ? Math.round(+o.served) : 'not entered yet'}`],
     [R.billFromRate ? `Client bill (${R.pp.plates} plates x ${rs(+o.rate)})` : `Quote (cost + ${+(o.profit ?? 30) || 0}%)`, rs(R.bill)],
     ['Received', rs(R.pp.paid)], ['Balance due', rs(R.billFromRate ? R.pp.balance : 0)],
-    ['Ingredients & disposables' + (c.overridden ? ' (entered by hand)' : c.missing ? ` (${c.missing} not priced)` : ''), rs(c.food)],
+    ['Ingredients & disposables' + (c.overridden ? ' (entered by hand)' : [c.missing && `${c.missing} not priced`, c.guessed && `${c.guessed} from Goa guide`, c.warned.length && `${c.warned.length} rates to check`].filter(Boolean).map(x => ` (${x})`).join('')), rs(c.food)],
     ['Staff' + (R.staffByHand ? ' (entered by hand)' : ''), rs(R.staff)], [`Transport (${R.trips} tempo trips)`, rs(R.transport)],
     ['Other costs', rs(R.other)], ['Utensils lost / broken', rs(R.rc.loss)], ['Total cost' + plates, rs(c.cost)],
     ['PROFIT', `${rs(R.profit)}  (${Math.round(R.margin)}%)`]],
     columnStyles: { 1: B_ }, didParseCell: d => { if (d.row.index >= 10) { d.cell.styles.fontStyle = 'bold'; d.cell.styles.fillColor = [250, 245, 230]; } } });
 
   block('A.  Ingredients & disposables: quantity and price', { head: [['Ingredient', 'Vendor bucket', 'Qty', 'Rate', 'Amount']],
-    body: c.lines.map(l => [l.name, l.cat, fmt(l.q, l.b), l.rate ? `${rs(l.rate)}/${PRICE_UNIT[l.b] || l.b}${l.src ? ' (quote)' : ''}` : 'no price', l.rate ? rs(l.amount) : '-']),
+    body: c.lines.map(l => [l.name, l.cat, fmt(l.q, l.b), l.rate ? `${rs(l.rate)}/${PRICE_UNIT[l.b] || l.b}${l.src === 'quote' ? ' (quote)' : l.src === 'guide' ? ' (guide)' : ''}${l.warn ? ' CHECK' : ''}` : 'no price', l.rate ? rs(l.amount) : '-']),
     foot: foot('Total', '', '', '', rs(c.lines.reduce((s, l) => s + l.amount, 0))),
     columnStyles: { 1: { textColor: SAND }, 2: R_, 3: R_, 4: B_ } });
 
