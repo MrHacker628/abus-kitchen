@@ -779,16 +779,21 @@ function renderDishes() {
   const q = ($('#dishSearch').value || '').trim().toLowerCase();
   const hits = d => d.ings.filter(i => q && (i.name.toLowerCase().includes(q) || (i.itemCode || '').toLowerCase().includes(q)));
   const list = S.dishes.filter(d => !q || d.name.toLowerCase().includes(q) || hits(d).length);
-  $('#dishList').innerHTML = list.map((d, i) => `<div class="dish" style="animation-delay:${i * 40}ms"><div class="item-title"><h3>${esc(d.name)}</h3>${badge(d.cat)}</div>
+  // One foldable section per category; searching opens them all. openSec remembers what you opened.
+  const card = (d, i) => `<div class="dish" style="animation-delay:${i * 40}ms"><div class="item-title"><h3>${esc(d.name)}</h3>${badge(d.cat)}</div>
     <div class="meta"><span class="badge cnt">${d.ings.length} ${esc(t('ingredients'))}</span>${d.equipmentBom?.length ? ` <span class="badge cnt">${d.equipmentBom.length} equipment</span>` : ''} Base ${d.baseQty} ${d.unit}</div>
     ${hits(d).length ? `<div class="meta">Match: ${hits(d).map(i => esc(i.name) + (i.itemCode ? ` [${esc(i.itemCode)}]` : '')).join(', ')}</div>` : ''}
     <div class="acts"><button data-act="edit" data-id="${esc(d.id)}" class="btn-outline sm">${esc(t('Edit Recipe'))}</button>
     <button data-act="share" data-id="${esc(d.id)}" class="btn-ghost sm">${esc(t('Share'))}</button>
-    <button data-act="del" data-id="${esc(d.id)}" class="btn-ghost btn-danger sm">${esc(t('Delete'))}</button></div></div>`).join('')
+    <button data-act="del" data-id="${esc(d.id)}" class="btn-ghost btn-danger sm">${esc(t('Delete'))}</button></div></div>`;
+  $('#dishList').innerHTML = [...new Set([...CATS, ...list.map(d => d.cat)])].map(c => {
+    const ds = list.filter(d => d.cat === c).sort((a, b) => a.name.localeCompare(b.name));
+    return ds.length ? `<details class="dsec" data-sec="${esc(c)}"${q || openSec.has(c) ? ' open' : ''}><summary>${dot(c)}${esc(c)}<span class="pill">${ds.length}</span></summary><div class="cards">${ds.map(card).join('')}</div></details>` : '';
+  }).join('')
     || (q ? '<div class="empty"><b>No match</b>Try another dish, ingredient or item code.</div>' : '<div class="empty"><b>No dishes yet</b>Tap “+ Add New Dish” to create your first recipe.</div>');
   renderMenu();
 }
-let menuList = [];
+let menuList = [], openSec = new Set();
 function renderMenu() {
   if (!menuList.length) return void ($('#menuResult').innerHTML = '');
   const r = matchMenu(menuList, S.dishes), ok = r.filter(x => x.dish), miss = r.filter(x => !x.dish);
@@ -1764,6 +1769,7 @@ function initUI() {
     const b = e.target.closest('[data-mi]'); if (!b) return;
     const x = matchMenu(menuList, S.dishes)[+b.dataset.mi]; if (x) openDish(null, x.name, x.near);
   });
+  $('#dishList').addEventListener('toggle', e => { if (!$('#dishSearch').value.trim()) openSec[e.target.open ? 'add' : 'delete'](e.target.dataset.sec); }, true);
   $('#dishList').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     const d = dishById(b.dataset.id);

@@ -506,3 +506,10 @@ textarea.paste:focus { outline: none; border-color: var(--gold-ink); background:
 .pkginfo { border: 1px solid var(--border); border-radius: 10px; padding: .6rem .8rem; margin-bottom: .5rem; font-size: .9rem; }
 .pkginfo ol { margin: .3rem 0 .6rem 1.2rem; padding: 0; columns: 2 12rem; }
 #vegNote { display: block; font-size: .75rem; }
+.dsec { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); margin-bottom: .6rem; }
+.dsec > summary { cursor: pointer; display: flex; align-items: center; gap: .5rem; padding: .85rem 1rem; font-weight: 700; list-style: none; }
+.dsec > summary::-webkit-details-marker { display: none; }
+.dsec > summary .pill { margin-left: auto; }
+.dsec > summary::after { content: '▾'; color: var(--ink2); transition: transform .2s; }
+.dsec[open] > summary::after { transform: rotate(180deg); }
+.dsec > .cards { padding: 0 1rem 1rem; }
