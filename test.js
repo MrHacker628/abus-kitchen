@@ -1,6 +1,6 @@
 // Run: node test.js  (checks scaling, unit conversion, consolidation)
 const assert = require('assert');
-const { fmt, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, teamRequest, teamReply, applyTeam, SAMPLE, LIB, CATS, ICATS, packageItems, payPlan, moneyReport, TRIP } = require('./app.js');
+const { fmt, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, teamRequest, teamReply, applyTeam, SAMPLE, LIB, CATS, ICATS, packageItems, payPlan, moneyReport, TRIP, stage } = require('./app.js');
 
 assert.equal(fmt(1500, 'g'), '1.5 kg');
 assert.equal(fmt(2000, 'ml'), '2 L');
@@ -202,6 +202,13 @@ assert.deepEqual(bill.sched.map(s => [s.due, s.done]), [[10000, true], [206000, 
 assert.deepEqual(bill.sched.map(s => s.by), ['', '2026-04-07', '2026-05-07']);
 assert.equal(bill.next.left, 48000, 'only what is still owed for that step');
 assert.equal(payPlan({ guests: 500, rate: 450, payments: [{ amt: 189000 }] }).next.left, 13500);
+// Order stage: old orders (no status) are booked, money received books an inquiry, past date = done.
+const T = '2027-01-05';
+assert.equal(stage({ date: '2027-02-01' }, T), 'booked');
+assert.equal(stage({ status: 'inquiry', date: '2027-02-01' }, T), 'inquiry');
+assert.equal(stage({ status: 'quoted', date: '2027-02-01', guests: 100, rate: 300, payments: [{ amt: 5000 }] }, T), 'booked');
+assert.equal(stage({ date: '2027-01-01' }, T), 'done');
+assert.equal(stage({ status: 'cancelled', date: '2027-01-01' }, T), 'cancelled');
 assert.equal(bill.next.label, 'A month before the event');
 const own = payPlan({ guests: 100, rate: 500, booking: '5000', prePct: '85' });
 assert.deepEqual(own.sched.map(s => s.due), [5000, 37500, 7500], 'booking and % can be changed per order');

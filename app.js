@@ -493,6 +493,14 @@ function payPlan(order) {
   }).filter(s => s.due > 0);
   return { total, plates, paid, balance: Math.max(0, total - paid), sched, next: sched.find(s => !s.done) || null, book, pre: Math.round(pre * 100) };
 }
+// Where an order stands. Older orders have no status: they were booked. An inquiry with money received counts as booked.
+const STAGES = { inquiry: 'Inquiry', quoted: 'Quoted', booked: 'Booked', done: 'Done', cancelled: 'Cancelled' };
+function stage(o, today) {
+  if (o.status === 'cancelled') return 'cancelled';
+  if ((o.status === 'inquiry' || o.status === 'quoted') && !payPlan(o).paid) return o.status;
+  return o.date && o.date < today ? 'done' : 'booked';
+}
+
 // Everything money for one event: ingredients, staff by role, tempo trips, other costs, utensil losses, bill and profit.
 // pay = saved ₹ per person for each crew role, plus ₹ per tempo trip. Hand-entered staff wages win over the role rates.
 const TRIP = 'Tempo trips';
@@ -526,7 +534,7 @@ function syncMerge(L, C) {
     dishes: list('dishes'), orders: list('orders'), staff: list('staff'), vendorList: list('vendorList'), gone: [...gone], libV: Math.max(+L.libV || 0, +C.libV || 0) };
 }
 
-if (typeof module !== 'undefined') module.exports = { GOA_GUIDE, guideOff, syncMerge, toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, b64e, teamRequest, teamReply, applyTeam, tooHigh, leftFix, applyLeftFix, menuNames, matchMenu, washRequest, washReply, applyWash, ICATS, SAMPLE, CATS, LIB, packageItems, autoQty, reflow, payPlan, moneyReport, TRIP };
+if (typeof module !== 'undefined') module.exports = { GOA_GUIDE, guideOff, syncMerge, toBase, fmt, scaleItem, consolidate, compute, totalsLine, prepWeight, staffPlan, waPhone, dispatchList, costing, rupees, equipmentList, reconcile, crewCounts, pickVendor, catOf, quoteRequest, parseLink, quoteReply, applyReply, quoteState, b64e, teamRequest, teamReply, applyTeam, tooHigh, leftFix, applyLeftFix, menuNames, matchMenu, washRequest, washReply, applyWash, ICATS, SAMPLE, CATS, LIB, packageItems, autoQty, reflow, payPlan, moneyReport, TRIP, stage };
 
 /* ---------------- UI ---------------- */
 const KEY = 'caterprep.v1';
@@ -538,7 +546,7 @@ const opts = (list, sel) => list.map(v => `<option${v === sel ? ' selected' : ''
 const dishById = id => S.dishes.find(d => d.id === id);
 const blankOrder = () => ({ id: uid(), event: '', date: new Date().toISOString().slice(0, 10), venue: '', time: '', items: [],
   guests: '', deliverBy: '', deliverTo: '', reportAt: '', dress: '', sent: {}, staffCost: '', otherCost: '', profit: 30, foodOverride: '',
-  adjust: [], duty: [], recon: {}, quotes: {} });
+  adjust: [], duty: [], recon: {}, quotes: {}, status: 'inquiry' });
 // Order text fields bound to inputs (older saved orders simply lack the newer ones).
 const FIELDS = [['#oEvent', 'event'], ['#oDate', 'date'], ['#oVenue', 'venue'], ['#oTime', 'time'], ['#oDeliverBy', 'deliverBy'], ['#oDeliverTo', 'deliverTo'], ['#oReport', 'reportAt'], ['#oDress', 'dress']];
 const CREW_ROLES = staffPlan(1).staff.map(r => r[0]);
@@ -860,14 +868,18 @@ function renderMenu() {
     + (ok.length ? `<details class="mt"><summary>Ready dishes (${ok.length})</summary><p class="small muted">${ok.map(x => esc(x.name) + (x.name.toLowerCase() === x.dish.name.toLowerCase() ? '' : ` → ${esc(x.dish.name)}`)).join(', ')}</p></details>` : '');
 }
 
+let ordF = '';
+const todayIso = () => isoDay(new Date());
 function renderOrders() {
-  renderCal();
-  $('#orderList').innerHTML = S.orders.map((o, i) => `<div class="dish${o.status === 'cancelled' ? ' off' : ''}" style="animation-delay:${i * 40}ms"><p class="eyebrow">${esc(o.date ? fmtDate(o.date) : 'No date')}${o.status === 'cancelled' ? ' · Cancelled' : ''}</p><h3>${esc(o.event || 'Untitled')}</h3>
+  renderCal(); renderHome();
+  const td = todayIso(), keep = o => { const g = stage(o, td); return !ordF || g === ordF || (ordF === 'open' && (g === 'inquiry' || g === 'quoted')); };
+  document.querySelectorAll('#ordFilter button').forEach(b => b.classList.toggle('on', b.dataset.f === ordF));
+  $('#orderList').innerHTML = S.orders.filter(keep).map((o, i) => `<div class="dish${o.status === 'cancelled' ? ' off' : ''}" style="animation-delay:${i * 40}ms"><p class="eyebrow">${esc(o.date ? fmtDate(o.date) : 'No date')} <span class="st st-${stage(o, td)}">${esc(t(STAGES[stage(o, td)]))}</span></p><h3>${esc(o.event || 'Untitled')}</h3>
     <div class="meta">${esc(o.venue || 'Venue TBC')} · ${o.items.length} dishes${o.client ? ` · ${esc(o.client)}` : ''}${payPlan(o).total ? ` · ${payPlan(o).balance ? `balance ${rupees(payPlan(o).balance)}` : 'paid'}` : ''}</div>
     <div class="acts"><button data-act="load" data-id="${esc(o.id)}" class="btn-outline sm">${esc(t('Open Order'))}</button>
     <button data-act="cancel" data-id="${esc(o.id)}" class="btn-ghost sm">${esc(t(o.status === 'cancelled' ? 'Restore' : 'Cancel order'))}</button>
     <button data-act="del" data-id="${esc(o.id)}" class="btn-ghost btn-danger sm">${esc(t('Delete'))}</button></div></div>`).join('')
-    || '<div class="empty"><b>No saved orders on this device</b>Tap “Save” on the Order tab. To see the same orders on your phone and laptop, tap Log in at the top and use the same email and password on both.</div>';
+    || (S.orders.length ? '<div class="empty"><b>No orders here</b>Tap All to see every order.</div>' : '<div class="empty"><b>No saved orders on this device</b>Tap “Save” on the Order tab. To see the same orders on your phone and laptop, tap Log in at the top and use the same email and password on both.</div>');
 }
 
 // Month calendar of saved orders: a gold dot per event, struck-through grey when cancelled, red when two events share a day.
@@ -881,8 +893,8 @@ function renderCal() {
   const inMonth = S.orders.filter(o => (o.date || '').startsWith(key(1).slice(0, 7))), off = inMonth.filter(o => o.status === 'cancelled').length;
   const cells = Array((new Date(y, m, 1).getDay() + 6) % 7).fill('<span></span>');
   for (let d = 1; d <= new Date(y, m + 1, 0).getDate(); d++) {
-    const k = key(d), os = byDay[k] || [], live = os.filter(o => o.status !== 'cancelled').length;
-    cells.push(`<button type="button" data-day="${k}" class="cd${k === today ? ' today' : ''}${live > 1 ? ' busy' : ''}${k === calSel ? ' sel' : ''}">${d}<i>${os.map(o => `<b class="${o.status === 'cancelled' ? 'x' : ''}"></b>`).join('')}</i></button>`);
+    const k = key(d), os = byDay[k] || [], live = os.filter(o => o.status !== 'cancelled').length, tent = o => o.status === 'inquiry' || o.status === 'quoted';
+    cells.push(`<button type="button" data-day="${k}" class="cd${k === today ? ' today' : ''}${live > 1 ? ' busy' : ''}${k === calSel ? ' sel' : ''}">${d}<i>${os.map(o => `<b class="${o.status === 'cancelled' ? 'x' : tent(o) ? 'q' : ''}"></b>`).join('')}</i></button>`);
   }
   const sel = byDay[calSel] || [];
   $('#cal').innerHTML = `<div class="card-head"><button type="button" class="btn-ghost sm" data-mv="-1" aria-label="Previous month">‹</button>
@@ -891,6 +903,35 @@ function renderCal() {
     <div class="cgrid">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(w => `<span class="wd">${w}</span>`).join('')}${cells.join('')}</div>
     ${calSel ? `<div class="mt"><p class="cat">${esc(fmtDate(calSel))}${sel.filter(o => o.status !== 'cancelled').length > 1 ? ' <span class="miss">two events on one day</span>' : ''}</p>${sel.map(o => `<div class="logrow"><span${o.status === 'cancelled' ? ' class="x"' : ''}><b>${esc(o.event || 'Untitled')}</b> · ${esc(o.venue || 'Venue TBC')} · ${+o.guests || 0} guests${o.status === 'cancelled' ? ' · Cancelled' : ''}</span>
       <button type="button" class="btn-outline sm" data-open="${esc(o.id)}">${esc(t('Open Order'))}</button></div>`).join('') || '<p class="muted small">No events on this day.</p>'}</div>` : ''}`;
+}
+
+// Home: what is coming up, money to collect, inquiries to chase, and this month's numbers. Built from saved orders only.
+function renderHome() {
+  const td = todayIso(), wk = isoDay(new Date(Date.now() + 7 * 864e5)), mon = td.slice(0, 7);
+  const os = S.orders.map(o => ({ o, g: stage(o, td), pp: payPlan(o) }));
+  const next = os.filter(x => x.g === 'booked').sort((a, b) => String(a.o.date).localeCompare(String(b.o.date)));
+  const live = os.filter(x => x.g === 'booked' || x.g === 'done'), open = os.filter(x => x.g === 'inquiry' || x.g === 'quoted');
+  const dueSoon = live.filter(x => x.pp.next && (x.pp.next.by || td) <= wk).sort((a, b) => String(a.pp.next.by || td).localeCompare(String(b.pp.next.by || td)));
+  const month = live.filter(x => (x.o.date || '').startsWith(mon)), toGet = live.reduce((s, x) => s + x.pp.balance, 0);
+  const mProfit = month.reduce((s, x) => s + moneyReport(x.o, S.dishes, S.prices, S.pay).profit, 0), mBill = month.reduce((s, x) => s + x.pp.total, 0);
+  const h = new Date().getHours();
+  $('#homeHi').textContent = `${t(h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening')}${S.biz ? ', ' + S.biz : ''}`;
+  const row = (x, right) => `<div class="hrow"><span class="hdate">${x.o.date ? `<b>${new Date(x.o.date + 'T00:00').getDate()}</b>${new Date(x.o.date + 'T00:00').toLocaleDateString('en-GB', { month: 'short' })}` : '<b>–</b>'}</span>
+    <span class="hmain"><b>${esc(x.o.event || 'Untitled')}</b><small>${esc(x.o.client || x.o.venue || '')}${+x.o.guests ? ` · ${+x.o.guests} guests` : ''}</small>${right}</span>
+    <button type="button" class="btn-outline sm" data-open="${esc(x.o.id)}">${esc(t('Open'))}</button></div>`;
+  const list = (title, xs, right, none) => `<div class="card"><div class="card-head"><h2>${esc(t(title))}</h2><span class="pill">${xs.length}</span></div>${xs.slice(0, 5).map(x => row(x, right(x))).join('') || `<p class="muted small">${esc(t(none))}</p>`}</div>`;
+  $('#home').innerHTML = !S.orders.length ? `<div class="empty"><b>${esc(t('Nothing here yet'))}</b>${esc(t('Save your first order and this page shows your next events, money to collect and inquiries.'))}</div>` : `
+    <div class="kpis">
+      <div class="kpi"><span>${esc(t('Next events'))}</span><b>${next.length}</b><small>${next[0] ? esc(fmtDate(next[0].o.date)) : esc(t('none booked'))}</small></div>
+      <div class="kpi"><span>${esc(t('To collect'))}</span><b>${rupees(toGet)}</b><small>${dueSoon.length} ${esc(t('due this week'))}</small></div>
+      <div class="kpi"><span>${esc(t('Inquiries'))}</span><b>${open.length}</b><small>${esc(t('to follow up'))}</small></div>
+      <div class="kpi"><span>${esc(t('This month'))}</span><b>${rupees(mBill)}</b><small class="${mProfit < 0 ? 'neg' : ''}">${esc(t('profit'))} ${rupees(mProfit)} · ${month.length} ${esc(t('events'))}</small></div>
+    </div>
+    <div class="home-grid">
+      ${list('Next events', next, x => `<span class="st st-${x.pp.balance ? 'due' : 'booked'}">${x.pp.total ? x.pp.balance ? rupees(x.pp.balance) + ' due' : 'Paid' : 'No rate'}</span>`, 'No booked events coming up.')}
+      ${list('Payments due this week', dueSoon, x => `<span class="st st-due">${rupees(x.pp.next.left)}${x.pp.next.by ? ' · ' + esc(fmtDate(x.pp.next.by)) : ''}</span>`, 'Nothing due this week.')}
+      ${list('Inquiries to follow up', open, x => `<span class="st st-${x.g}">${esc(t(STAGES[x.g]))}</span>`, 'No open inquiries.')}
+    </div>`;
 }
 
 // Owner's private rating: average stars over rated events, and the latest comments.
@@ -1092,7 +1133,7 @@ function buildOwnerPdf() {
   return pdfFinish(doc);
 }
 // Client bill: letterhead, amounts, payments received, the payment plan, the confirmed menu and the terms. No costs.
-function buildBillPdf() {
+function buildBillPdf(quote = false) {
   if (!window.jspdf) { alert('PDF library not loaded yet. Open the app once while online, then it works offline.'); return null; }
   const o = S.cur, p = payPlan(o), { parts } = compute(o, S.dishes);
   if (!p.total) { alert('Enter guests and the rate per plate first.'); return null; }
@@ -1112,8 +1153,10 @@ function buildBillPdf() {
   sub.forEach((t, i) => doc.text(doc.splitTextToSize(t, W - 40)[0], W / 2, 28.5 + i * 4.5, { align: 'center' }));
   let y = 30 + sub.length * 4.5; rule(y, 1.2); rule(y + 1.5, 0.2);
   y += 10; doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...GOLD); doc.setCharSpace(2);
-  doc.text(p.balance ? 'BILL & PAYMENT RECEIPT' : 'PAYMENT RECEIPT  ·  PAID', 14, y); doc.setCharSpace(0);
-  doc.setTextColor(...INK); doc.text(`Date: ${fmtDate(new Date().toLocaleDateString('en-CA'))}`, W - 14, y, { align: 'right' });
+  doc.text(quote ? 'QUOTATION' : p.balance ? 'BILL & PAYMENT RECEIPT' : 'PAYMENT RECEIPT  ·  PAID', 14, y); doc.setCharSpace(0);
+  const now = new Date(), valid = fmtDate(isoDay(new Date(now.getTime() + 15 * 864e5)));
+  doc.setTextColor(...INK); doc.text(`Date: ${fmtDate(isoDay(now))}`, W - 14, y, { align: 'right' });
+  if (quote) { doc.setFont('helvetica', 'normal'); doc.setTextColor(...SAND); doc.text(`Valid till ${valid}`, W - 14, y + 5, { align: 'right' }); doc.setFont('helvetica', 'bold'); doc.setTextColor(...INK); }
   y += 7; doc.setFont('helvetica', 'normal'); doc.text('To,', 14, y);
   doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(o.client || 'Client', 14, y + 5.5);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
@@ -1124,22 +1167,23 @@ function buildBillPdf() {
   doc.autoTable({ ...table, startY: y, body: [['Event', o.event || '-'], ['Venue', o.venue || '-'], ...(o.readyBy ? [['Food ready by', o.readyBy]] : []), ['Guests booked', String(Math.round(+o.guests || 0))],
     ...(+o.served > +o.guests ? [['Plates served', String(Math.round(+o.served))]] : [])], columnStyles: { 0: { cellWidth: 45, textColor: SAND } } });
   y = head('Amount', after());
-  doc.autoTable({ ...table, startY: y, head: [['Description', 'Amount']],
+  doc.autoTable({ ...table, startY: y, head: [['Description', 'Amount']], ...(quote ? { body: [[`${p.plates} plates x ${rs(+o.rate)} per plate`, rs(p.total)]], foot: [['Total', rs(p.total)]] } : {
     body: [[`${p.plates} plates x ${rs(+o.rate)} per plate`, rs(p.total)],
       ...(o.payments || []).map(x => [{ content: `Received ${fmtDate(x.date)}${x.mode ? ` (${x.mode})` : ''}`, styles: { textColor: GREEN } }, { content: '- ' + rs(+x.amt || 0), styles: { textColor: GREEN } }])],
-    foot: [['Balance due', { content: rs(p.balance), styles: { textColor: p.balance ? RED : GREEN } }]], columnStyles: { 1: { ...R_, cellWidth: 45 } } });
+    foot: [['Balance due', { content: rs(p.balance), styles: { textColor: p.balance ? RED : GREEN } }]] }), columnStyles: { 1: { ...R_, cellWidth: 45 } } });
   y = head('Payment plan', after());
-  doc.autoTable({ ...table, startY: y, head: [['Step', 'When', 'Amount', 'Status']],
+  doc.autoTable({ ...table, startY: y, head: [['Step', 'When', 'Amount', ...(quote ? [] : ['Status'])]],
     body: p.sched.map(x => [x.label, x.by ? `${x.label.startsWith('After') ? 'After' : 'By'} ${fmtDate(x.by)}` : 'To book the date', rs(x.due),
-      { content: x.done ? 'Paid' : x.left < x.due ? `${rs(x.left)} due` : 'Due', styles: { textColor: x.done ? GREEN : RED } }]),
+      ...(quote ? [] : [{ content: x.done ? 'Paid' : x.left < x.due ? `${rs(x.left)} due` : 'Due', styles: { textColor: x.done ? GREEN : RED } }])]),
     columnStyles: { 2: R_, 3: { cellWidth: 32 } } });
   if (parts.length) {
-    y = head('Confirmed menu', after());
+    y = head(quote ? 'Menu' : 'Confirmed menu', after());
     doc.autoTable({ ...table, startY: y, head: [['No.', 'Dish', 'Type']], body: parts.map((x, i) => [i + 1, x.dish.name, x.dish.cat || '']),
       columnStyles: { 0: { cellWidth: 14 }, 2: { textColor: SAND, cellWidth: 40 } } });
   }
   y = head('Payment terms', after());
-  const terms = [`A booking amount of ${rs(p.book)} confirms your date.`,
+  const terms = [...(quote ? [`This quotation is valid till ${valid}. The date is held only after the booking amount is paid.`, 'The price may change if the menu or guest count changes.'] : []),
+    `A booking amount of ${rs(p.book)} confirms your date.`,
     `${p.pre}% of the bill is to be paid a month before the event${o.date ? ` (by ${fmtDate(monthBefore(o.date))})` : ''}.`,
     'The remaining balance is paid after the event.',
     'Cash, GPay, PhonePe and bank transfer are accepted.',
@@ -1152,9 +1196,12 @@ function buildBillPdf() {
   doc.setFont('times', 'normal'); doc.text('Yours faithfully,', 14, y + 17); doc.setFont('times', 'bold'); doc.text(biz, 14, y + 23);
   return pdfFinish(doc);
 }
-async function shareBill() {
-  const doc = buildBillPdf(); if (!doc) return;
-  const name = `bill-${(S.cur.client || S.cur.event || 'client').replace(/[^\w]+/g, '-').toLowerCase()}-${S.cur.date || ''}.pdf`;
+async function shareBill(quote = false) {
+  const doc = buildBillPdf(quote); if (!doc) return;
+  if (quote && (S.cur.status || 'booked') === 'inquiry') { // sending a quote moves an inquiry on, in the saved copy too
+    S.cur.status = 'quoted'; const sv = S.orders.find(x => x.id === S.cur.id); if (sv) sv.status = 'quoted'; save(); renderPay(); renderOrders();
+  }
+  const name = `${quote ? 'quotation' : 'bill'}-${(S.cur.client || S.cur.event || 'client').replace(/[^\w]+/g, '-').toLowerCase()}-${S.cur.date || ''}.pdf`;
   const file = new File([doc.output('blob')], name, { type: 'application/pdf' });
   if (navigator.canShare?.({ files: [file] })) {
     try { return await navigator.share({ files: [file], title: name }); } catch (e) { if (e.name === 'AbortError') return; }
@@ -1754,10 +1801,12 @@ function initUI() {
   $('#payAdd').onclick = () => {
     const amt = Math.round(+$('#payAmt').value || 0); if (amt <= 0) return alert('Enter the amount received.');
     (S.cur.payments ||= []).push({ amt, date: $('#payDate').value || new Date().toISOString().slice(0, 10), mode: $('#payMode').value });
+    if (S.cur.status === 'inquiry' || S.cur.status === 'quoted') S.cur.status = ''; // money received = booked
     $('#payAmt').value = ''; save(); renderPay();
   };
   $('#payRows').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b && confirm('Remove this payment?')) { S.cur.payments.splice(+b.dataset.i, 1); save(); renderPay(); } });
-  $('#billPdf').onclick = shareBill;
+  $('#billPdf').onclick = () => shareBill();
+  $('#quotePdf').onclick = () => shareBill(true);
   $('#payRemind').onclick = () => {
     const o = S.cur, p = payPlan(o);
     if (!p.total) return alert('Enter guests and the rate per plate first.');
@@ -1850,6 +1899,10 @@ function initUI() {
     else if (confirm(`Delete saved order "${o.event || 'Untitled'}"?`)) { bury(o.id); S.orders = S.orders.filter(x => x !== o); save(); renderOrders(); }
   });
 
+  $('#ordFilter').onclick = e => { const b = e.target.closest('button'); if (b) { ordF = b.dataset.f; renderOrders(); } };
+  $('#home').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (!b) return;
+    S.cur = structuredClone(S.orders.find(x => x.id === b.dataset.open)); save(); renderOrder(); document.querySelector('[data-tab=order]').click(); });
+  $('#homeNew').onclick = () => { document.querySelector('[data-tab=order]').click(); $('#newOrder').click(); };
   $('#cal').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.mv) calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + +b.dataset.mv, 1);
@@ -1942,6 +1995,7 @@ function initUI() {
   }
 
   renderAll();
+  if (S.orders.length && !location.hash) document.querySelector('[data-tab=home]').click(); // returning caterers land on Home; new ones on Order
   // Links opened from WhatsApp: a form for a vendor / head waiter, or a reply coming back to the caterer.
   const openLink = async () => {
     if (SHORT.test(location.hash)) { // hide the caterer screens while the short link is looked up

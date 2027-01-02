@@ -565,3 +565,30 @@ input, select, textarea.paste { border-radius: 12px; }
 .osec button.done::before { content: "✓ "; }
 .sec-next { width: 100%; height: 50px; margin: .25rem 0 1rem; font-size: 1rem; }
 @media (min-width: 980px) { .sec-next, #tab-order .welcome { grid-column: 1 / -1; } }
+
+/* Order status pills, Saved filter, Home dashboard */
+.st { display: inline-block; font: 700 .68rem var(--sans); letter-spacing: .04em; text-transform: none; border-radius: 999px; padding: .15rem .55rem; background: #EEF0F3; color: #3F4A5A; white-space: nowrap; }
+.st-inquiry { background: #E7EEFB; color: #2A4E8F; } .st-quoted { background: #F3E9FB; color: #6A3A8F; }
+.st-booked { background: #E3F3E8; color: #1B6B3A; } .st-done { background: #EEF0F3; color: #4A5260; }
+.st-cancelled { background: #F3EEEE; color: #8A5A5A; text-decoration: line-through; } .st-due { background: #FBE8E6; color: #A1352B; }
+.chips.filt { flex-wrap: wrap; margin-bottom: 1rem; }
+.chips.filt button { flex: 1 1 auto; }
+.chips.filt button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.cd i b.q { background: transparent; box-shadow: inset 0 0 0 1.5px var(--gold-ink); }
+.home-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
+.home-grid .card { margin: 0; }
+.hrow { display: flex; align-items: center; gap: .75rem; padding: .65rem 0; border-top: 1px solid var(--hair); }
+.hrow:first-of-type { border-top: 0; }
+.hdate { flex: none; width: 46px; text-align: center; font-size: .68rem; text-transform: uppercase; letter-spacing: .08em; color: var(--gold-ink); font-weight: 700; line-height: 1.1; }
+.hdate b { display: block; font: 700 1.35rem var(--serif); color: var(--ink); letter-spacing: 0; }
+.hmain { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.hmain b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hmain small { color: var(--muted); font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi small.neg { color: #A1352B; }
+#tab-home .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; }
+/* Lighter cards: softer border, a bit more air */
+.card, .kpi, .dish { border-color: var(--hair); box-shadow: 0 1px 2px rgba(23, 20, 18, .03), 0 10px 28px -22px rgba(23, 20, 18, .25); }
+.kpi b { font-size: 1.75rem; }
+.hmain .st { align-self: flex-start; margin-top: .3rem; }
+@media (max-width: 760px) { .hrow { gap: .6rem; } #home .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } #home .kpi b { font-size: 1.3rem; } .home-grid { grid-template-columns: 1fr; } #tab-home .page-head { align-items: center; } }
+@media (min-width: 761px) and (max-width: 1360px) { .tabs button { padding: 0 .55rem; } .tabs button::after { left: .55rem; right: .55rem; } .tabs .tab-ic { display: none; } }
